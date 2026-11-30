@@ -709,7 +709,19 @@
             "accept",
             "reject"
         ],
-        "hint": "manual=转人工(不处理)，accept=自动通过，reject=自动拒绝"
+        "hint": "manual=转人工(不自动处理，群内发待审核通知，管理员可引用回复「通过/拒绝」)，accept=自动通过，reject=自动拒绝"
+    },
+    "join_manual_notify_enabled": {
+        "description": "入群-转人工群内通知",
+        "type": "bool",
+        "default": true,
+        "hint": "默认动作为转人工（manual）时，在群内发送待审核通知（申请人QQ/等级/验证问答），不再静默不处理；仅通知不占用审核动作，申请仍需人工处理"
+    },
+    "join_manual_quote_review": {
+        "description": "入群-引用回复完成人工审核",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后管理员直接引用待审核通知回复「通过」或「拒绝 原因」即可完成审核，无需前往QQ客户端；非管理员回复被忽略。仅在「转人工群内通知」开启时生效，登记不持久化（重启后需到QQ客户端处理）"
     },
     "join_reject_reason": {
         "description": "入群-自动拒绝理由",

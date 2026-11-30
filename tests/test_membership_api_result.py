@@ -591,10 +591,25 @@ class MembershipApiResultTests(unittest.IsolatedAsyncioTestCase):
 
         handled, harness, client = await self._run_harness(harness)
 
+        # v2.8.12：转人工不再静默——发送群内待审核通知后视为已介入，
+        # 但不调用审核接口、不发审核结果通知。
+        self.assertTrue(handled)
+        manual_notices = [c for c in client.calls if c[0] == "send_group_msg"]
+        self.assertEqual(len(manual_notices), 1)
+        self.assertNotIn("set_group_add_request", [c[0] for c in client.calls])
+        self.assertEqual(harness.notifications, [])
+        self.assertIn("转人工", harness.logs[0][4])
+
+    async def test_manual_notify_disabled_returns_unhandled(self):
+        harness = _Harness()
+        harness.config["join_accept_keywords"] = []
+        harness.cfg_values["join_manual_notify_enabled"] = False
+
+        handled, harness, client = await self._run_harness(harness)
+
         self.assertFalse(handled)
         self.assertEqual(client.calls, [])
         self.assertEqual(harness.logs, [])
-        self.assertEqual(harness.notifications, [])
 
     async def test_invalid_llm_response_uses_configured_default_action(self):
         harness = _Harness()
@@ -612,6 +627,7 @@ class MembershipApiResultTests(unittest.IsolatedAsyncioTestCase):
     async def test_llm_default_is_disabled_for_compatibility(self):
         harness = _Harness()
         harness.config["join_accept_keywords"] = []
+        harness.cfg_values["join_manual_notify_enabled"] = False
 
         handled, harness, client = await self._run_harness(harness)
 

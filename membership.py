@@ -677,7 +677,10 @@ class MembershipMixin:
                         f"[GroupMgr] 入群LLM转人工 group={group_id} "
                         f"user={user_id}: {llm_reason}"
                     )
-                    return False
+                    # 转人工不再静默：群内发待审核通知，管理员引用回复完成人工审核
+                    return await self._notify_join_manual(
+                        event, flag, sub_type, group_id, user_id, comment,
+                    )
                 if llm_result.get("accept") is True:
                     return await self._complete_group_request(
                         event, flag, sub_type, True, "",
@@ -712,7 +715,11 @@ class MembershipMixin:
                 event, flag, sub_type, False, reason,
                 group_id, user_id, comment, "默认拒绝",
             )
-        return False
+        # manual（转人工）：不自动处理，但在群内发送待审核通知，
+        # 管理员引用通知回复「通过 / 拒绝 [原因]」即可完成人工审核。
+        return await self._notify_join_manual(
+            event, flag, sub_type, group_id, user_id, comment,
+        )
 
     async def _complete_group_request(
         self, event: AstrMessageEvent, flag: str, sub_type: str,
@@ -774,3 +781,206 @@ class MembershipMixin:
         except Exception as e:
             logger.warning(f"[GroupMgr] 处理加群申请失败: {e}")
             return False
+
+    # ---------- 转人工：群内待审核通知 + 引用回复人工审核 ----------
+
+    # 待审核登记的有效期与容量上限。QQ 加群申请 flag 在申请被处理前一直有效，
+    # 但内存登记不持久化，超长滞留没有意义；过期后管理员仍可在 QQ 客户端处理。
+    JOIN_REVIEW_TTL_SECONDS = 24 * 3600.0
+    JOIN_REVIEW_MAX_ENTRIES = 200
+
+    def _pending_join_review_store(self) -> dict:
+        """待审核登记：{group_id: {message_id: {flag, sub_type, user_id, comment, ts}}}。"""
+        store = getattr(self, "_join_review_pending", None)
+        if store is None:
+            store = self._join_review_pending = {}
+        return store
+
+    def _prune_pending_join_reviews(self, store: dict, now: float) -> None:
+        for gid in list(store.keys()):
+            entries = store[gid]
+            for mid in [m for m, info in entries.items()
+                        if now - info.get("ts", 0) >= self.JOIN_REVIEW_TTL_SECONDS]:
+                entries.pop(mid, None)
+            if not entries:
+                store.pop(gid, None)
+        while len(store) > 1 and sum(len(v) for v in store.values()) > self.JOIN_REVIEW_MAX_ENTRIES:
+            # 超限时优先淘汰最早登记的群条目
+            oldest_gid = min(store, key=lambda g: min(
+                (info.get("ts", 0) for info in store[g].values()), default=0))
+            store.pop(oldest_gid, None)
+
+    def _remember_pending_join_review(self, group_id: str, message_id: str, info: dict) -> None:
+        if not group_id or not message_id:
+            return
+        store = self._pending_join_review_store()
+        now = time.time()
+        self._prune_pending_join_reviews(store, now)
+        entries = store.setdefault(str(group_id), {})
+        if len(entries) >= self.JOIN_REVIEW_MAX_ENTRIES:
+            oldest_mid = min(entries, key=lambda m: entries[m].get("ts", 0))
+            entries.pop(oldest_mid, None)
+        entries[str(message_id)] = dict(info, ts=now)
+
+    def _peek_pending_join_review(self, group_id: str, message_id: str):
+        store = self._pending_join_review_store()
+        entries = store.get(str(group_id))
+        if not entries:
+            return None
+        info = entries.get(str(message_id))
+        if not info:
+            return None
+        if time.time() - info.get("ts", 0) >= self.JOIN_REVIEW_TTL_SECONDS:
+            entries.pop(str(message_id), None)
+            return None
+        return info
+
+    def _pop_pending_join_review(self, group_id: str, message_id: str):
+        store = self._pending_join_review_store()
+        entries = store.get(str(group_id))
+        if not entries:
+            return None
+        info = entries.pop(str(message_id), None)
+        if entries is not None and not entries:
+            store.pop(str(group_id), None)
+        return info
+
+    async def _get_stranger_qq_level(self, client, user_id: str) -> str:
+        """查询申请人 QQ 等级（协议端不支持或未返回时返回空串，不影响通知）。"""
+        uid = self._safe_int(user_id, 0)
+        if not uid:
+            return ""
+        try:
+            ok, data, _err = await self._call_group_api_result(
+                client, "get_stranger_info", "获取申请人信息",
+                user_id=uid, no_cache=True,
+            )
+            if ok and isinstance(data, dict):
+                level = data.get("qq_level") or data.get("level")
+                if level:
+                    return str(level)
+        except Exception as e:
+            logger.debug(f"[GroupMgr] 查询申请人QQ等级失败: {e}")
+        return ""
+
+    async def _notify_join_manual(self, event: AstrMessageEvent, flag: str, sub_type: str,
+                                  group_id: str, user_id: str, comment: str) -> bool:
+        """转人工时在群内发送待审核通知，并登记供管理员引用回复审核。
+
+        返回 True 表示已介入（通知发出，应视为已处理并去重）；
+        False 表示未发出通知（未介入，允许协议端重推后再次审核）。
+        """
+        if not self._cfg("join_manual_notify_enabled", True, group_id=group_id):
+            return False
+        gid_int = self._safe_int(group_id, 0)
+        if not gid_int:
+            return False
+        client = await self._get_client(event)
+        if not client:
+            logger.warning("[GroupMgr] 入群转人工通知失败: 无法获取 QQ 客户端")
+            return False
+        quote_review = self._cfg("join_manual_quote_review", True, group_id=group_id)
+        question = self._extract_join_question(comment)
+        answer = self._extract_join_answer(comment)
+        lines = ["[入群审核] 收到新的加群申请", f"申请人: Q({user_id})"]
+        level = await self._get_stranger_qq_level(client, user_id)
+        if level:
+            lines.append(f"QQ等级: {level}")
+        if question:
+            lines.append(f"验证信息: 问题: {question}")
+            lines.append(f"答案: {answer if answer else '无'}")
+        else:
+            lines.append(f"验证信息: {comment[:100] if comment else '无'}")
+        if quote_review:
+            lines.append("请管理员引用此消息回复「通过」或「拒绝 [原因]」进行审核")
+        else:
+            lines.append("请管理员前往QQ客户端「群管理-入群申请」手动处理")
+        try:
+            ok, data, error = await self._call_group_api_result(
+                client, "send_group_msg", "发送入群待审核通知",
+                group_id=gid_int, message="\n".join(lines),
+            )
+        except Exception as e:
+            logger.warning(f"[GroupMgr] 入群转人工通知发送失败: {e}")
+            return False
+        if not ok:
+            logger.warning(f"[GroupMgr] 入群转人工通知发送失败: {error}")
+            return False
+        message_id = ""
+        if isinstance(data, dict):
+            message_id = str(data.get("message_id", "") or "")
+        if quote_review and message_id:
+            self._remember_pending_join_review(group_id, message_id, {
+                "flag": flag, "sub_type": sub_type or "add",
+                "user_id": user_id, "comment": comment,
+            })
+        self._log_moderation(
+            group_id, user_id, "", f"[加群申请] {comment}",
+            "转人工", "已发送群内待审核通知，等待管理员人工审核", [],
+        )
+        return True
+
+    async def _handle_join_review_reply(self, event: AstrMessageEvent) -> bool:
+        """处理管理员引用待审核通知回复「通过 / 拒绝 [原因]」的人工审核。
+
+        返回 True 表示该消息已被消费（应 stop_event），False 表示与本功能无关。
+        """
+        raw = self._get_raw_event(event)
+        if not (isinstance(raw, dict)
+                and raw.get("post_type") == "message"
+                and raw.get("message_type") == "group"):
+            return False
+        reply_id = self._extract_reply_msg_id(event)
+        if not reply_id:
+            return False
+        group_id = str(raw.get("group_id", "") or "")
+        info = self._peek_pending_join_review(group_id, reply_id)
+        if not info:
+            return False
+        text = str(getattr(event, "message_str", "") or "").strip()
+        approve = None
+        reason = ""
+        if _re.match(r"^[/\s]*通过", text):
+            approve = True
+        else:
+            m = _re.match(r"^[/\s]*拒绝(?:[\s:：]*(.*))?", text, _re.S)
+            if m:
+                approve = False
+                reason = (m.group(1) or "").strip()
+        if approve is None:
+            return False
+        sender = self._try_get_sender_id(event)
+        if not await self._is_admin(event):
+            logger.debug(
+                f"[GroupMgr] 非管理员({sender})尝试引用审核入群申请，已忽略"
+            )
+            return False
+        info = self._pop_pending_join_review(group_id, reply_id)
+        if not info:
+            return False
+        approved = bool(approve)
+        processed = await self._process_group_request(
+            event, info.get("flag", ""), info.get("sub_type", "add"),
+            approved, reason if not approved else "",
+        )
+        if not processed:
+            client = await self._get_client(event)
+            if client:
+                await self._call_group_api(
+                    client, "send_group_msg", "发送审核失败提示",
+                    group_id=self._safe_int(group_id, 0),
+                    message="[入群审核] 处理失败：该申请可能已过期或已被处理，请前往QQ客户端「群管理-入群申请」查看",
+                )
+            return True
+        action = "入群通过" if approved else "入群拒绝"
+        audit_reason = f"管理员({sender})引用通知人工审核"
+        self._log_moderation(
+            group_id, info.get("user_id", ""), "",
+            f"[加群申请] {info.get('comment', '')}",
+            action, audit_reason, [],
+        )
+        await self._notify_join_audit(
+            group_id, info.get("user_id", ""), info.get("comment", ""),
+            approved, audit_reason,
+        )
+        return True

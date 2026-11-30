@@ -103,10 +103,22 @@ class JoinRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_approve_flags(client2), [])
 
     async def test_unhandled_request_can_be_retried(self):
+        # v2.8.12：转人工默认会发群内通知并视为已介入（占用去重）；
+        # 关闭转人工通知后恢复旧行为——未介入不占用去重，协议端重推可再次审核。
         harness = _JoinHarness()  # 不命中任何词，默认转人工
+        harness.cfg_values["join_manual_notify_enabled"] = False
         event, _ = _join_event("随便", flag="manual")
         self.assertFalse(await harness._handle_group_request(event))
         self.assertNotIn("manual", harness._join_request_seen_flags)
+
+    async def test_manual_notify_marks_request_handled(self):
+        harness = _JoinHarness()  # 不命中任何词，默认转人工
+        event, client = _join_event("随便", flag="manual-notify")
+        self.assertTrue(await harness._handle_group_request(event))
+        notices = [c for c in client.calls if c[0] == "send_group_msg"]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("[入群审核] 收到新的加群申请", notices[0][1]["message"])
+        self.assertIn("manual-notify", harness._join_request_seen_flags)
 
 
 # ---------------------------------------------------------------- #93

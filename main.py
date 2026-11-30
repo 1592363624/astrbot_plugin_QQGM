@@ -660,6 +660,18 @@ class Main(ModerationMixin, ModerationReviewMixin, AntiFloodMixin, AppealMixin, 
         except Exception as e:
             logger.warning(f"[GroupMgr] 入群审核出错: {e}")
 
+    # 入群转人工审核：管理员引用待审核通知回复「通过 / 拒绝 [原因]」完成人工审核。
+    @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE)
+    @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
+    async def _on_join_review_reply(self, event: AiocqhttpMessageEvent):
+        try:
+            consumed = await MembershipMixin._handle_join_review_reply(self, event)
+        except Exception as e:
+            logger.warning(f"[GroupMgr] 入群引用审核处理出错: {e}")
+            return
+        if consumed:
+            event.stop_event()
+
     # 名片监控：监听 group_card（名片变更）通知事件（与其它 ALL 监听互不干扰）。
     @filter.event_message_type(filter.EventMessageType.ALL)
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
