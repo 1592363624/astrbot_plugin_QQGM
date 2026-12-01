@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import types
 import unittest
 from pathlib import Path
@@ -43,12 +44,19 @@ def _load_storage():
 storage_module = _load_storage()
 
 
+def _create_schema(conn):
+    storage_module.SQLiteStorage._create_tables(conn)
+    # Windows 沙箱下 WAL 的共享内存锁在并发连接时会误报 "readonly database"；
+    # 这些用例验证事务/迁移语义而非 WAL 性能，固定为 DELETE 消除环境差异。
+    conn.execute("PRAGMA journal_mode=DELETE")
+
+
 class StorageMigrationTests(unittest.TestCase):
     @staticmethod
     def _new_store(temp_dir):
         store = storage_module.SQLiteStorage(Path(temp_dir), str(ROOT))
         with store._connect() as conn:
-            storage_module.SQLiteStorage._create_tables(conn)
+            _create_schema(conn)
         return store
 
     def test_appeal_creation_is_atomic_and_deduplicates_active_rows(self):
@@ -99,21 +107,24 @@ class StorageMigrationTests(unittest.TestCase):
     def test_old_scheduled_unbans_table_is_migrated_and_retried(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             store = storage_module.SQLiteStorage(Path(temp_dir), str(ROOT))
-            with sqlite3.connect(store.db_path) as conn:
-                conn.execute(
-                    "CREATE TABLE scheduled_unbans ("
-                    "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                    "group_id TEXT NOT NULL, user_id TEXT NOT NULL, "
-                    "unban_at INTEGER NOT NULL, created_at INTEGER NOT NULL, "
-                    "UNIQUE(group_id, user_id))"
-                )
-                conn.execute(
-                    "INSERT INTO scheduled_unbans(group_id, user_id, unban_at, created_at) "
-                    "VALUES('123', '456', 900, 800)"
-                )
+            # sqlite3 的上下文管理器只管事务、不会关闭连接；Windows 上未关闭的
+            # 句柄会让 TemporaryDirectory.cleanup() 报 WinError 32。
+            with closing(sqlite3.connect(store.db_path)) as conn:
+                with conn:
+                    conn.execute(
+                        "CREATE TABLE scheduled_unbans ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "group_id TEXT NOT NULL, user_id TEXT NOT NULL, "
+                        "unban_at INTEGER NOT NULL, created_at INTEGER NOT NULL, "
+                        "UNIQUE(group_id, user_id))"
+                    )
+                    conn.execute(
+                        "INSERT INTO scheduled_unbans(group_id, user_id, unban_at, created_at) "
+                        "VALUES('123', '456', 900, 800)"
+                    )
 
             with store._connect() as conn:
-                storage_module.SQLiteStorage._create_tables(conn)
+                _create_schema(conn)
                 columns = {
                     row["name"]
                     for row in conn.execute(
@@ -141,7 +152,7 @@ class StorageMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             store = storage_module.SQLiteStorage(Path(temp_dir), str(ROOT))
             with store._connect() as conn:
-                storage_module.SQLiteStorage._create_tables(conn)
+                _create_schema(conn)
             store.add_log({
                 "id": 7,
                 "time": "2026-08-14 12:00:00",
@@ -188,7 +199,7 @@ class StorageMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             store = storage_module.SQLiteStorage(Path(temp_dir), str(ROOT))
             with store._connect() as conn:
-                storage_module.SQLiteStorage._create_tables(conn)
+                _create_schema(conn)
             store.add_log({
                 "id": 8,
                 "time": "2026-08-14 12:00:00",

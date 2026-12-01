@@ -4,11 +4,26 @@ import ast
 import importlib.util
 import re
 import sqlite3
+import sys
+import types
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _install_astrbot_stubs():
+    """单测脱离 AstrBot 运行时时注入 logger 桩，保持与生产环境同一导入路径。"""
+    astrbot = sys.modules.setdefault("astrbot", types.ModuleType("astrbot"))
+    api = sys.modules.setdefault("astrbot.api", types.ModuleType("astrbot.api"))
+    api.logger = types.SimpleNamespace(
+        debug=lambda *args, **kwargs: None,
+        warning=lambda *args, **kwargs: None,
+        info=lambda *args, **kwargs: None,
+        exception=lambda *args, **kwargs: None,
+    )
+    astrbot.api = api
 
 
 def _load(name, filename):
@@ -18,6 +33,7 @@ def _load(name, filename):
     return module
 
 
+_install_astrbot_stubs()
 automaton = _load("group_guardian_automaton", "automaton.py")
 migration = _load("group_guardian_lexicon_migration", "lexicon_migration.py")
 

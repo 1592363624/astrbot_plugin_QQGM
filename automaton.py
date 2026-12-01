@@ -4,11 +4,7 @@
 import re
 from typing import List, Optional, Tuple
 
-try:
-    from astrbot.api import logger
-except Exception:  # 脱离 AstrBot 运行时（如单测）的兜底 logger
-    import logging
-    logger = logging.getLogger("group_guardian.automaton")
+from astrbot.api import logger
 
 try:
     import ahocorasick
