@@ -576,6 +576,14 @@ class TimeoutBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("本群允许的链接域名", harness.last_prompt)
         self.assertIn("github.com", harness.last_prompt)
 
+    async def test_plugin_command_like_is_excluded_from_ad_rule(self):
+        harness = _ModerationHarness(semaphore=asyncio.Semaphore(1))
+        await harness._call_llm_for_moderation(
+            _ModerationEvent(), "赞我", {"ad": True}, group_id="1"
+        )
+        self.assertIn("群内插件功能的短指令", harness.last_prompt)
+        self.assertIn("赞我", harness.last_prompt)
+
     async def test_review_guidance_is_appended_to_default_moderation_prompt(self):
         harness = _ModerationHarness(semaphore=asyncio.Semaphore(1))
         harness.config["llm_moderation_review_guidance"] = "需要结合推广意图，不按单个普通词处罚"

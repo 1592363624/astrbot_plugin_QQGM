@@ -1184,35 +1184,62 @@ function parseIntOrDefault(value, fallback) {
   return Number.isNaN(n) ? fallback : n;
 }
 
-function renderMessageDetail(fullText, imgUrls) {
+function renderImageError(card, status, message, url) {
+  status.style.color = 'var(--danger)';
+  status.style.wordBreak = 'break-all';
+  status.textContent = message + '（原始路径：' + url + '）';
+  card.innerHTML = '';
+  card.appendChild(status);
+}
+
+function renderMessageDetail(fullText, imgUrls, logId) {
   var body = $('#modalBody');
   body.innerHTML = '';
   if (imgUrls && imgUrls.length) {
-    var linkSection = document.createElement('div');
-    linkSection.style.marginBottom = '12px';
+    var imageSection = document.createElement('div');
+    imageSection.style.marginBottom = '12px';
     var title = document.createElement('div');
     title.style.fontSize = '12px';
     title.style.fontWeight = '600';
     title.style.color = 'var(--text-primary)';
     title.style.marginBottom = '8px';
-    title.textContent = '图片链接（请手动复制到浏览器访问）';
-    linkSection.appendChild(title);
-    imgUrls.forEach(function(u) {
+    title.textContent = '图片';
+    imageSection.appendChild(title);
+    imgUrls.forEach(function(u, index) {
       if (!u) return;
       var url = String(u).replace(/&amp;/g, '&');
-      var item = document.createElement('div');
-      item.style.padding = '8px 10px';
-      item.style.marginBottom = '6px';
-      item.style.background = 'var(--bg-secondary)';
-      item.style.border = '1px solid var(--border)';
-      item.style.borderRadius = '6px';
-      item.style.fontSize = '12px';
-      item.style.color = 'var(--text-secondary)';
-      item.style.wordBreak = 'break-all';
-      item.textContent = url;
-      linkSection.appendChild(item);
+      var card = document.createElement('div');
+      card.style.cssText = 'padding:8px;margin-bottom:8px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:6px';
+      var status = document.createElement('div');
+      status.style.cssText = 'font-size:12px;color:var(--text-muted)';
+      status.textContent = '图片加载中...';
+      card.appendChild(status);
+      imageSection.appendChild(card);
+      safeGet('log_image', { id: logId, index: index }).then(function(res) {
+        if (!card.isConnected) return;
+        if (isApiError(res) || !res || !res.url) {
+          renderImageError(card, status, '图片加载失败：' + (isApiError(res) ? (res.message || '未知错误') : '返回格式无效'), url);
+          return;
+        }
+        var img = document.createElement('img');
+        img.style.cssText = 'display:block;max-width:100%;max-height:60vh;object-fit:contain;border-radius:4px';
+        img.alt = '消息图片';
+        img.onload = function() {
+          if (!card.isConnected) return;
+          card.innerHTML = '';
+          card.appendChild(img);
+        };
+        img.onerror = function() {
+          if (!card.isConnected) return;
+          renderImageError(card, status, '图片加载失败：无法读取图片内容', url);
+        };
+        img.src = res.url;
+      }).catch(function(ex) {
+        if (!card.isConnected) return;
+        renderImageError(card, status, '图片加载失败：' + String(ex), url);
+      });
     });
-    body.appendChild(linkSection);
+    body.appendChild(imageSection);
   }
   var text = document.createElement('div');
   text.style.whiteSpace = 'pre-wrap';
@@ -2275,7 +2302,7 @@ function renderUsers(users) {
           if (isApiError(cr)) { $('#modalBody').innerHTML = '<p style="color:var(--text-muted)">' + esc(cr.message || '获取失败') + '</p>'; return; }
           if (cr && cr.t) parts.push(cr.t);
         }
-        renderMessageDetail(parts.join(''), imgUrls);
+        renderMessageDetail(parts.join(''), imgUrls, lid);
       } catch(ex) { $('#modalBody').innerHTML = '<p style="color:var(--text-muted)">加载失败: ' + esc(String(ex)) + '</p>'; }
     });
   });
@@ -2371,7 +2398,7 @@ async function loadLogs() {
           if (isApiError(cr)) { $('#modalBody').innerHTML = '<p style="color:var(--text-muted)">' + esc(cr.message || '获取失败') + '</p>'; return; }
           if (cr && cr.t) parts.push(cr.t);
         }
-        renderMessageDetail(parts.join(''), imgUrls);
+        renderMessageDetail(parts.join(''), imgUrls, lid);
       } catch(ex) { $('#modalBody').innerHTML = '<p style="color:var(--text-muted)">加载失败: ' + esc(String(ex)) + '</p>'; }
     });
   });

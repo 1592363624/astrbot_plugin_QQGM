@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 import asyncio
+import base64
 import csv
 import io
 import json
+import mimetypes
 import re
 import sqlite3
 import time
 from collections import deque
+from pathlib import Path
 from typing import Tuple
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlparse
+from urllib.request import url2pathname
 
 from astrbot.api import logger
 
@@ -741,6 +745,7 @@ class WebMixin:
                 ("/logs/delete", self._web_delete_logs, ["POST"], "批量删除审核日志"),
                 ("/logs/export", self._web_export_logs, ["GET"], "导出审核日志"),
                 ("/log_detail", self._web_log_detail, ["GET"], "获取单条日志详情"),
+                ("/log_image", self._web_log_image, ["GET"], "获取日志图片（页内直接展示）"),
                 ("/log_chunk", self._web_log_chunk, ["GET"], "获取日志文本分片"),
                 ("/log_raw_text", self._web_log_raw_text, ["GET"], "获取日志原始文本"),
                 ("/moderation_review/feedback", self._web_review_feedback, ["GET"], "获取审核误判反馈"),
@@ -1605,6 +1610,41 @@ class WebMixin:
                     }
                 })
             return jsonify({"status": "error", "message": "未找到该日志"})
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)})
+
+    async def _web_log_image(self):
+        # 按日志 ID + 图片序号返回可直接放入 <img src> 的地址，浏览器无需访问本地路径。
+        try:
+            log_id = quart_request.args.get("id", "").strip()
+            index_raw = quart_request.args.get("index", "0").strip()
+            if not log_id:
+                return jsonify({"status": "error", "message": "缺少日志ID"})
+            try:
+                target_id = int(log_id)
+                index = int(index_raw)
+            except (ValueError, TypeError):
+                return jsonify({"status": "error", "message": "参数无效"})
+            log = self._get_log_by_id(target_id)
+            if not log:
+                return jsonify({"status": "error", "message": "未找到该日志"})
+            urls = log.get("image_urls") or []
+            if index < 0 or index >= len(urls):
+                return jsonify({"status": "error", "message": "未找到该图片"})
+            raw = str(urls[index] or "")
+            if raw.startswith(("http://", "https://")):
+                return jsonify({"status": "success", "data": {"url": raw}})
+            # 只接受日志里已记录的图片路径，避免把任意本地文件读取暴露给页面。
+            path = Path(url2pathname(unquote(urlparse(raw).path))) if raw.lower().startswith("file://") else Path(raw)
+            if not path.is_file():
+                return jsonify({"status": "error", "message": "图片文件不存在或已被清理"})
+            if path.stat().st_size > 10 * 1024 * 1024:
+                return jsonify({"status": "error", "message": "图片文件过大"})
+            mime, _ = mimetypes.guess_type(str(path))
+            if not mime or not mime.startswith("image/"):
+                return jsonify({"status": "error", "message": "图片格式不支持"})
+            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+            return jsonify({"status": "success", "data": {"url": f"data:{mime};base64,{encoded}"}})
         except Exception as e:
             return jsonify({"status": "error", "message": str(e)})
 

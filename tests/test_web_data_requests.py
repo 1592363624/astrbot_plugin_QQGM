@@ -1,9 +1,11 @@
 """Runtime coverage for WebUI data and OneBot response handling."""
 
 import asyncio
+import base64
 import importlib.util
 import json
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -856,6 +858,30 @@ class WebDataRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(context.calls), 80)
         self.assertFalse(any(path.endswith("/providers") for path, *_ in context.calls))
         self.assertTrue(any(path.endswith("/stats") for path, *_ in context.calls))
+
+    async def test_log_image_returns_inline_url_and_rejects_bad_index(self):
+        harness = _Harness()
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "evidence.png"
+            image.write_bytes(b"\x89PNG\r\n\x1a\n" + b"demo")
+            harness._storage.get_log = lambda _id: {
+                "image_urls": [str(image), "https://example.com/remote.jpg"]
+            }
+
+            web.quart_request = _Request({"id": "1", "index": "0"})
+            result = await harness._web_log_image()
+            self.assertEqual(result["status"], "success")
+            url = result["data"]["url"]
+            self.assertTrue(url.startswith("data:image/png;base64,"))
+            self.assertEqual(base64.b64decode(url.split(",", 1)[1]), image.read_bytes())
+
+        web.quart_request = _Request({"id": "1", "index": "1"})
+        result = await harness._web_log_image()
+        self.assertEqual(result["data"]["url"], "https://example.com/remote.jpg")
+
+        web.quart_request = _Request({"id": "1", "index": "5"})
+        result = await harness._web_log_image()
+        self.assertEqual(result["status"], "error")
 
 
 if __name__ == "__main__":
