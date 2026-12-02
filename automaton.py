@@ -11,7 +11,7 @@ try:
 except ImportError:
     ahocorasick = None
     logger.warning(
-        "[GroupMgr] pyahocorasick 未安装，词库 AC 自动机不可用，"
+        "[QQGM] pyahocorasick 未安装，词库 AC 自动机不可用，"
         "已降级为纯 Python Trie 字面量扫描 + 正则回退。"
         "建议安装依赖以获得高性能: pip install pyahocorasick"
     )
@@ -275,7 +275,7 @@ class HybridMatcher:
             try:
                 self._regex_fallback.append(re.compile(raw, re.IGNORECASE))
             except re.error as e:
-                logger.warning(f"[GroupMgr] 规则正则编译失败已跳过: {raw!r}: {e}")
+                logger.warning(f"[QQGM] 规则正则编译失败已跳过: {raw!r}: {e}")
         self._built = False
 
     def build(self) -> None:

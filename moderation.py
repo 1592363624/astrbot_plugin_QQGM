@@ -131,7 +131,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     raise
                 delay = LLM_RETRY_DELAYS[attempt]
                 logger.warning(
-                    f"[GroupMgr] LLM调用失败({type(exc).__name__})，"
+                    f"[QQGM] LLM调用失败({type(exc).__name__})，"
                     f"{delay:g}秒后进行第{attempt + 1}/{len(LLM_RETRY_DELAYS)}次重试"
                 )
             finally:
@@ -270,7 +270,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 if match is not None:
                     positions.append(max(0, min(int(match[0]), len(text) - 1)))
             except Exception as e:
-                logger.debug(f"[GroupMgr] 提取 LLM 命中片段失败: {e}")
+                logger.debug(f"[QQGM] 提取 LLM 命中片段失败: {e}")
 
         if hit_types.get('swear'):
             add_matcher(getattr(self, '_swear_matcher', None))
@@ -522,11 +522,11 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                                             f"刷屏（{flood_info['rate']}）", action,
                                             mute_dur if mute_succeeded else 0)
                 except Exception as _e:
-                    logger.debug(f"[GroupMgr] 开启申诉失败: {_e}")
+                    logger.debug(f"[QQGM] 开启申诉失败: {_e}")
             event.stop_event()
             return True, notice
         except Exception as e:
-            logger.warning(f"[GroupMgr] 防刷屏处理失败: {e}")
+            logger.warning(f"[QQGM] 防刷屏处理失败: {e}")
         return False, None
 
     def _extract_llm_text(self, response) -> str:
@@ -688,7 +688,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
         if configured_id:
             try:
                 result = await self._call_llm_by_provider_id(configured_id, system_prompt, prompt, errors)
-                logger.info(f"[GroupMgr] LLM审核使用指定provider: {configured_id}")
+                logger.info(f"[QQGM] LLM审核使用指定provider: {configured_id}")
                 return result
             except StreamingCallError:
                 raise  # 交给外层 10/20/30 秒重试，不立即改用非流式或换 Provider。
@@ -705,7 +705,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
             try:
                 pid = p.meta().id
                 result = await self._call_llm_by_provider_id(pid, system_prompt, prompt, errors)
-                logger.info(f"[GroupMgr] LLM审核使用provider: {pid}")
+                logger.info(f"[QQGM] LLM审核使用provider: {pid}")
                 return result
             except StreamingCallError:
                 raise
@@ -731,7 +731,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     system_prompt, prompt, errors,
                 )
                 if result:
-                    logger.info("[GroupMgr] LLM审核使用当前provider")
+                    logger.info("[QQGM] LLM审核使用当前provider")
                     return result
         except StreamingCallError:
             raise
@@ -821,7 +821,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     )
                     cached_images = self._cached_image_evidence(history_images)
                 except Exception as exc:
-                    logger.debug(f"[GroupMgr] 复用历史图片识别文本失败: {exc}")
+                    logger.debug(f"[QQGM] 复用历史图片识别文本失败: {exc}")
                     cached_images = ""
                 content = str(content or "").strip()
                 cached_images = str(cached_images or "").strip()
@@ -894,7 +894,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
         context_text = context_text.translate(delimiter_translation)
         local_context_text = local_context_text.translate(delimiter_translation)
         user_name = str(user_name or '').translate(delimiter_translation)
-        audit_text_slot = "\x00GROUP_GUARDIAN_AUDIT_TEXT\x00"
+        audit_text_slot = "\x00QQGM_AUDIT_TEXT\x00"
 
         # ---------- Prompt 模板 ----------
         # 完整的 LLM 审核提示词包含以下几部分：
@@ -1037,7 +1037,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
 
         prompt_prefix, separator, prompt_suffix = prompt.rpartition(audit_text_slot)
         if not separator:
-            logger.error("[GroupMgr] LLM审核模板缺少消息占位符")
+            logger.error("[QQGM] LLM审核模板缺少消息占位符")
             return {
                 "violation": False,
                 "reason": "审核模板构建失败",
@@ -1071,7 +1071,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     result = json.loads(json_match.group())
                     return self._normalize_llm_moderation_result(result)
                 logger.warning(
-                    f"[GroupMgr] LLM返回非JSON格式(分片{index}/{total}): "
+                    f"[QQGM] LLM返回非JSON格式(分片{index}/{total}): "
                     f"{llm_response[:200]}"
                 )
                 return {
@@ -1081,7 +1081,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 }
             except json.JSONDecodeError as exc:
                 logger.warning(
-                    f"[GroupMgr] LLM返回JSON解析失败(分片{index}/{total}): {exc}"
+                    f"[QQGM] LLM返回JSON解析失败(分片{index}/{total}): {exc}"
                 )
                 return {
                     "violation": False,
@@ -1090,7 +1090,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 }
             except asyncio.TimeoutError:
                 logger.warning(
-                    f"[GroupMgr] LLM审核调用或排队超时(分片{index}/{total})"
+                    f"[QQGM] LLM审核调用或排队超时(分片{index}/{total})"
                 )
                 return {
                     "violation": False,
@@ -1099,7 +1099,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 }
             except Exception as exc:
                 logger.warning(
-                    f"[GroupMgr] LLM审核调用失败(分片{index}/{total}): {exc}"
+                    f"[QQGM] LLM审核调用失败(分片{index}/{total}): {exc}"
                 )
                 return {
                     "violation": False,
@@ -1843,11 +1843,11 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 # start a burst of near-zero timeout requests.
                 state['deadline'] = time.monotonic()
                 state['truncated'] = True
-            logger.debug(f"[GroupMgr] 获取转发消息内容超时({fid}): {e}")
+            logger.debug(f"[QQGM] 获取转发消息内容超时({fid}): {e}")
             return '[转发消息获取失败]', False
         except Exception as e:
             self._mark_stream_state_incomplete(state)
-            logger.debug(f"[GroupMgr] 获取转发消息内容失败({fid}): {e}")
+            logger.debug(f"[QQGM] 获取转发消息内容失败({fid}): {e}")
             return '[转发消息获取失败]', False
 
     async def _resolve_forward_messages(self, event: AiocqhttpMessageEvent,
@@ -2205,7 +2205,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 text = f"[组合消息检测] {combined_text}"
                 extra_recall_ids = combined_ids
                 logger.info(
-                    f"[GroupMgr] 组合消息命中: {user_name}({user_id}) in {group_id} "
+                    f"[QQGM] 组合消息命中: {user_name}({user_id}) in {group_id} "
                     f"合并{len(combined_ids) + 1}条"
                 )
             elif (combined_text and llm_enabled
@@ -2287,7 +2287,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     event, group_id, user_id, extra_recall_ids, "consumed"
                 )
                 logger.warning(
-                    f"[GroupMgr] LLM 审核不可用，明确规则命中按规则处罚: "
+                    f"[QQGM] LLM 审核不可用，明确规则命中按规则处罚: "
                     f"{user_name}({user_id}) in {group_id} | {hit_summary} | {reason}"
                 )
                 async for item in self._execute_rule_penalty(
@@ -2302,12 +2302,12 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 )
             if llm_result.get("fallback", False):
                 logger.warning(
-                    f"[GroupMgr] LLM审核不可用，消息降级放行: "
+                    f"[QQGM] LLM审核不可用，消息降级放行: "
                     f"{user_name}({user_id}) in {group_id} | {hit_summary} | {reason}"
                 )
                 action = "LLM降级放行"
             else:
-                logger.info(f"[GroupMgr] LLM审核通过: {user_name}({user_id}) in {group_id} | {hit_summary} | {reason}")
+                logger.info(f"[QQGM] LLM审核通过: {user_name}({user_id}) in {group_id} | {hit_summary} | {reason}")
                 action = "LLM放行"
             self._log_moderation(group_id, user_id, user_name, text, action, reason, image_urls)
             return
@@ -2351,11 +2351,11 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 group_id=gid, user_id=uid, no_cache=False,
             )
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询成员 is_robot 失败: {e}")
+            logger.debug(f"[QQGM] 查询成员 is_robot 失败: {e}")
             return "error", False
         if not ok or not isinstance(info, dict):
             if error:
-                logger.debug(f"[GroupMgr] 查询成员 is_robot 失败: {error}")
+                logger.debug(f"[QQGM] 查询成员 is_robot 失败: {error}")
             return "error", False
         if "is_robot" not in info:
             return "absent", False
@@ -2459,7 +2459,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
             event.stop_event()
             return True, notice
         except Exception as e:
-            logger.warning(f"[GroupMgr] 黑名单执行出错: {e}")
+            logger.warning(f"[QQGM] 黑名单执行出错: {e}")
             return True, None
 
     async def _handle_qq_favorite(self, event: AiocqhttpMessageEvent, group_id: str,
@@ -2487,7 +2487,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 return True, None
             return True, "[群管] 检测到QQ收藏内容，已自动撤回"
         except Exception as e:
-            logger.warning(f"[GroupMgr] QQ收藏撤回失败: {e}")
+            logger.warning(f"[QQGM] QQ收藏撤回失败: {e}")
             return True, None
 
     def _parse_message_chain(self, event: AiocqhttpMessageEvent,
@@ -2615,7 +2615,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 )
             event.stop_event()
         except Exception as e:
-            logger.warning(f"[GroupMgr] AI特殊检测出错: {e}")
+            logger.warning(f"[QQGM] AI特殊检测出错: {e}")
 
     async def _execute_rule_penalty(self, event: AiocqhttpMessageEvent, group_id: str,
                                     user_id: str, user_name: str, text: str,
@@ -2658,13 +2658,13 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
             )
             event.stop_event()
         except Exception as e:
-            logger.warning(f"[GroupMgr] 自动审核出错: {e}")
+            logger.warning(f"[QQGM] 自动审核出错: {e}")
 
     async def _execute_llm_penalty(self, event: AiocqhttpMessageEvent, group_id: str,
                                    user_id: str, user_name: str, text: str,
                                    reason: str, hit_summary: str, image_urls: list,
                                    extra_recall_ids: list = None):
-        logger.info(f"[GroupMgr] LLM审核拦截: {user_name}({user_id}) in {group_id} | {hit_summary} | {reason}")
+        logger.info(f"[QQGM] LLM审核拦截: {user_name}({user_id}) in {group_id} | {hit_summary} | {reason}")
         try:
             msg_id = str(getattr(getattr(event, 'message_obj', None), 'message_id', ''))
             recall_failed = False
@@ -2673,7 +2673,7 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     recall_failed = (await self._recall_msg(event, msg_id)) is False
                 except Exception as recall_err:
                     recall_failed = True
-                    logger.warning(f"[GroupMgr] 撤回消息失败: {recall_err}")
+                    logger.warning(f"[QQGM] 撤回消息失败: {recall_err}")
             await self._recall_extra_messages(event, extra_recall_ids)
             # Issue #89：撤回被协议端拒绝时，日志不写「撤回」（避免虚增拦截统计），
             # 群内也不再宣布「消息已被撤回」——此前机器人非管理员时会持续虚报。
@@ -2702,10 +2702,10 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                     notice = self._cfg_str("ban_notice", "[群管] {name}({uid}) 的消息已被撤回（违规内容）", group_id=group_id)
                     yield event.plain_result(notice.replace("{name}", user_name).replace("{uid}", user_id).replace("{group}", group_id).replace("{reason}", reason))
                 except Exception as notice_err:
-                    logger.warning(f"[GroupMgr] 发送通知失败: {notice_err}")
+                    logger.warning(f"[QQGM] 发送通知失败: {notice_err}")
             if recall_failed and mute_succeeded:
                 recall_action += "+禁言"
             self._log_moderation(group_id, user_id, user_name, text, recall_action, reason, image_urls)
             event.stop_event()
         except Exception as e:
-            logger.warning(f"[GroupMgr] 自动审核出错: {e}")
+            logger.warning(f"[QQGM] 自动审核出错: {e}")

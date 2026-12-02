@@ -144,7 +144,7 @@ class AppealMixin:
                 group_id, user_id, reason, penalty, mute_duration, now, expire_at
             )
         except Exception as e:
-            logger.warning(f"[GroupMgr] 登记申诉失败: {e}")
+            logger.warning(f"[QQGM] 登记申诉失败: {e}")
             return
         # 私聊消息无法可靠地携带涉事群，因此存储层对同一用户的活跃
         # 申诉做全局去重。返回 0 表示已有待处理/复核中的记录，只有
@@ -161,7 +161,7 @@ class AppealMixin:
             chain = [Comp.At(qq=user_id), Comp.Plain(" " + text)]
             await event.send(event.chain_result(chain))
         except Exception as e:
-            logger.debug(f"[GroupMgr] 申诉@公示发送失败: {e}")
+            logger.debug(f"[QQGM] 申诉@公示发送失败: {e}")
 
     def _has_waiting_appeal(self, user_id: str) -> bool:
         """快速判断某用户是否有 waiting 申诉（私聊 handler 用来决定是否进入裁决）。"""
@@ -449,7 +449,7 @@ class AppealMixin:
         try:
             verdict = await self._judge_appeal(group_id, user_id, statement, appeal)
         except Exception as e:
-            logger.warning(f"[GroupMgr] 申诉复核出错: {e}")
+            logger.warning(f"[QQGM] 申诉复核出错: {e}")
             # 复核失败：把状态回滚为 waiting，允许用户稍后重新申诉（在窗口期内）
             now = int(time.time())
             try:
@@ -476,7 +476,7 @@ class AppealMixin:
             try:
                 unbanned = await self._unban_member(group_id, user_id, event)
             except Exception as e:
-                logger.warning(f"[GroupMgr] 申诉通过后解禁失败: {e}")
+                logger.warning(f"[QQGM] 申诉通过后解禁失败: {e}")
                 unbanned = False
             if unbanned:
                 try:
@@ -511,7 +511,7 @@ class AppealMixin:
         try:
             return self._storage.expire_appeal_if_due(appeal_id, now_ts)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 标记过期申诉失败: {e}")
+            logger.debug(f"[QQGM] 标记过期申诉失败: {e}")
             return False
 
     def _handle_rejected_appeal(self, event: AstrMessageEvent, appeal: dict, group_id: str,
@@ -737,7 +737,7 @@ class AppealMixin:
         try:
             expired = self._storage.list_expired_waiting_appeals(now)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询过期申诉失败: {e}")
+            logger.debug(f"[QQGM] 查询过期申诉失败: {e}")
             return
         for ap in expired:
             self._expire_appeal_if_due(ap["id"], now)

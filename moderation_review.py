@@ -170,7 +170,7 @@ class ModerationReviewMixin:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning(f"[GroupMgr] 误判复盘 LLM 调用失败: {exc}")
+                logger.warning(f"[QQGM] 误判复盘 LLM 调用失败: {exc}")
                 return {"status": "error", "message": f"LLM 调用失败: {exc}"}
 
             parsed = self._parse_moderation_review_response(response)

@@ -40,6 +40,14 @@ class WebMixin:
         if quart_request is None or jsonify is None:
             raise RuntimeError("Web框架(Quart)不可用，请检查AstrBot版本")
 
+    def _web_api_prefix(self) -> str:
+        # WebUI 路由前缀必须与插件在宿主中的注册名（metadata.yaml 的 name）完全一致。
+        # 宿主用 /api/v1/plugins/extensions/<插件名>/<路由> 回调本插件，并按「插件名+路由」
+        # 精确匹配 register_web_api 注册的路径；两者不一致时面板上所有接口都会返回
+        # 「未找到该路由」。PLUGIN_NAME 由 constants 在导入时从 metadata.yaml 读出，
+        # 这里直接复用，避免改名后忘记同步常量。
+        return PLUGIN_NAME
+
     def _wrap_web_handler(self, handler):
         # 为每个 Web API handler 添加 Quart 可用性检查的装饰器层。
         # 这样每个 handler 在被调用前都会先验证 Quart 是否正常，避免奇怪的 ImportError。
@@ -54,7 +62,7 @@ class WebMixin:
                 # the page loses the useful error envelope. Normalize failures
                 # here so every endpoint follows the same client-side path.
                 logger.exception(
-                    "[GroupMgr] WebUI handler failed: %s", handler.__name__
+                    "[QQGM] WebUI handler failed: %s", handler.__name__
                 )
                 if jsonify is not None:
                     return jsonify({
@@ -72,7 +80,7 @@ class WebMixin:
             self._schedule_background_rebuild(f"规则分类 {category} 后台校验重建")
             return True, ""
         except Exception as e:
-            logger.exception("[GroupMgr] 增量重建规则失败，将转后台全量重建")
+            logger.exception("[QQGM] 增量重建规则失败，将转后台全量重建")
             self._schedule_background_rebuild(f"规则分类 {category} 增量重建失败，转后台全量重建")
             return False, str(e)
 
@@ -83,7 +91,7 @@ class WebMixin:
             self._schedule_background_rebuild(f"词库分类 {category} 后台校验重建")
             return True, ""
         except Exception as e:
-            logger.exception("[GroupMgr] 增量重建词库分类失败，将转后台全量重建")
+            logger.exception("[QQGM] 增量重建词库分类失败，将转后台全量重建")
             self._schedule_background_rebuild(f"词库分类 {category} 增量重建失败，转后台全量重建")
             return False, str(e)
 
@@ -177,7 +185,7 @@ class WebMixin:
         except subprocess.TimeoutExpired:
             return False
         except Exception as e:
-            logger.debug(f"[GroupMgr] 正则回溯探测无法执行，跳过: {e}")
+            logger.debug(f"[QQGM] 正则回溯探测无法执行，跳过: {e}")
         return True
 
     @staticmethod
@@ -325,7 +333,7 @@ class WebMixin:
             retry_kwargs = dict(kwargs)
             retry_kwargs.pop("no_cache", None)
             logger.debug(
-                "[GroupMgr] OneBot adapter rejected no_cache for %s; retrying without it",
+                "[QQGM] OneBot adapter rejected no_cache for %s; retrying without it",
                 action,
             )
             return await asyncio.wait_for(
@@ -336,7 +344,7 @@ class WebMixin:
         retry_kwargs = dict(kwargs)
         retry_kwargs.pop("no_cache", None)
         logger.debug(
-            "[GroupMgr] OneBot adapter returned no_cache unsupported for %s; retrying without it",
+            "[QQGM] OneBot adapter returned no_cache unsupported for %s; retrying without it",
             action,
         )
         return await asyncio.wait_for(
@@ -817,10 +825,11 @@ class WebMixin:
                 ("/lexicon_learn/run", self._web_learn_run_now, ["POST"], "立即执行一次学习挖掘"),
             ]
             registered = 0
+            prefix = self._web_api_prefix()
             for path, handler, methods, desc in routes:
                 try:
                     self.context.register_web_api(
-                        f"/{PLUGIN_NAME}{path}",
+                        f"/{prefix}{path}",
                         self._wrap_web_handler(handler),
                         methods,
                         desc
@@ -830,20 +839,20 @@ class WebMixin:
                     # Keep unrelated endpoints available when an older host
                     # rejects one route during plugin reload.
                     logger.exception(
-                        "[GroupMgr] WebUI API route registration failed: %s%s",
-                        PLUGIN_NAME,
+                        "[QQGM] WebUI API route registration failed: %s%s",
+                        prefix,
                         path,
                     )
             if registered == len(routes):
-                logger.info("[GroupMgr] WebUI API 已注册")
+                logger.info("[QQGM] WebUI API 已注册（前缀 /%s，共 %d 条）", prefix, registered)
             else:
                 logger.warning(
-                    "[GroupMgr] WebUI API partially registered: %d/%d",
+                    "[QQGM] WebUI API partially registered: %d/%d",
                     registered,
                     len(routes),
                 )
         except Exception as e:
-            logger.warning(f"[GroupMgr] 注册 WebUI API 失败: {e}")
+            logger.warning(f"[QQGM] 注册 WebUI API 失败: {e}")
 
     async def _web_stats(self):
         today_start = self._today_start()
@@ -885,7 +894,7 @@ class WebMixin:
         swear_count = rc["swear"]
         ad_count = rc["ad"]
         stats = {
-            "plugin_name": PLUGIN_NAME,
+            "plugin_name": self._web_api_prefix(),
             "version": PLUGIN_VERSION,
             "disclaimer_agreed": self.config.get("disclaimer_agreed", False),
             "auto_moderate_enabled": self.auto_moderate_enabled,
@@ -923,7 +932,7 @@ class WebMixin:
                 except Exception:
                     continue
         except Exception as _e:
-            logger.debug(f"[GroupMgr] 获取Provider列表失败: {_e}")
+            logger.debug(f"[QQGM] 获取Provider列表失败: {_e}")
         return jsonify(providers)
 
     async def _web_get_config(self):
@@ -1103,7 +1112,7 @@ class WebMixin:
         except ValueError as e:
             return jsonify({"status": "error", "message": str(e)})
         except Exception as e:
-            logger.exception("[GroupMgr] 新增关键词失败")
+            logger.exception("[QQGM] 新增关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_add_lexicon_keywords_batch(self):
@@ -1163,7 +1172,7 @@ class WebMixin:
                 },
             })
         except Exception as e:
-            logger.exception("[GroupMgr] 批量新增关键词失败")
+            logger.exception("[QQGM] 批量新增关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_update_lexicon_keyword(self):
@@ -1182,7 +1191,7 @@ class WebMixin:
         except sqlite3.IntegrityError:
             return jsonify({"status": "error", "message": "关键词已存在"})
         except Exception as e:
-            logger.exception("[GroupMgr] 编辑关键词失败")
+            logger.exception("[QQGM] 编辑关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_delete_lexicon_keyword(self):
@@ -1200,7 +1209,7 @@ class WebMixin:
         except ValueError as e:
             return jsonify({"status": "error", "message": str(e)})
         except Exception as e:
-            logger.exception("[GroupMgr] 删除关键词失败")
+            logger.exception("[QQGM] 删除关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_delete_lexicon_keywords_batch(self):
@@ -1216,7 +1225,7 @@ class WebMixin:
             rebuilt, rebuild_err = self._apply_incremental_lexicon_rebuild(category)
             return jsonify({"status": "success", "data": {"deleted": deleted, "category": category, "rebuilt": rebuilt, "deferred": not rebuilt, "message": "批量删除已生效" if rebuilt else f"已批量删除，后台重建中：{rebuild_err}"}})
         except Exception as e:
-            logger.exception("[GroupMgr] 批量删除关键词失败")
+            logger.exception("[QQGM] 批量删除关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_export_lexicon_keywords(self):
@@ -1240,7 +1249,7 @@ class WebMixin:
                 filename, "text/csv; charset=utf-8"
             )
         except Exception as e:
-            logger.exception("[GroupMgr] 导出关键词失败")
+            logger.exception("[QQGM] 导出关键词失败")
             return self._web_error_response(str(e), 500)
 
     async def _web_get_rules(self):
@@ -1293,7 +1302,7 @@ class WebMixin:
         except ValueError as e:
             return jsonify({"status": "error", "message": str(e)})
         except Exception as e:
-            logger.exception("[GroupMgr] 保存规则失败")
+            logger.exception("[QQGM] 保存规则失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_delete_rule(self):
@@ -1311,7 +1320,7 @@ class WebMixin:
         except ValueError as e:
             return jsonify({"status": "error", "message": str(e)})
         except Exception as e:
-            logger.exception("[GroupMgr] 删除规则失败")
+            logger.exception("[QQGM] 删除规则失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_delete_rules_batch(self):
@@ -1334,7 +1343,7 @@ class WebMixin:
             rebuilt, rebuild_err = self._apply_incremental_rule_rebuild(category)
             return jsonify({"status": "success", "data": {"deleted": deleted, "category": category, "rebuilt": rebuilt, "deferred": not rebuilt, "message": "批量删除已生效" if rebuilt else f"已批量删除，后台重建中：{rebuild_err}"}})
         except Exception as e:
-            logger.exception("[GroupMgr] 批量删除规则失败")
+            logger.exception("[QQGM] 批量删除规则失败")
             return jsonify({"status": "error", "message": str(e)})
 
     @staticmethod
@@ -1363,7 +1372,7 @@ class WebMixin:
         except ValueError as e:
             return jsonify({"status": "error", "message": str(e)})
         except Exception as e:
-            logger.exception("[GroupMgr] 切换规则状态失败")
+            logger.exception("[QQGM] 切换规则状态失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_toggle_rules_batch(self):
@@ -1387,7 +1396,7 @@ class WebMixin:
             rebuilt, rebuild_err = self._apply_incremental_rule_rebuild(category)
             return jsonify({"status": "success", "data": {"updated": changed, "category": category, "enabled": enabled, "rebuilt": rebuilt, "deferred": not rebuilt, "message": "批量状态更新已生效" if rebuilt else f"已批量更新，后台重建中：{rebuild_err}"}})
         except Exception as e:
-            logger.exception("[GroupMgr] 批量切换规则状态失败")
+            logger.exception("[QQGM] 批量切换规则状态失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_rebuild_status(self):
@@ -1598,7 +1607,7 @@ class WebMixin:
                 msg = log.get("msg_text", "")
                 chunk_size = 400
                 chunk_count = (len(msg) + chunk_size - 1) // chunk_size if msg else 0
-                logger.debug(f"[GroupMgr] log_detail id={target_id} msg_len={len(msg)} chunk_count={chunk_count}")
+                logger.debug(f"[QQGM] log_detail id={target_id} msg_len={len(msg)} chunk_count={chunk_count}")
                 return jsonify({
                     "status": "success",
                     "data": {
@@ -1690,7 +1699,7 @@ class WebMixin:
             log = self._get_log_by_id(target_id)
             if log:
                 raw = log.get("msg_text", "")
-                logger.debug(f"[GroupMgr] log_raw_text id={target_id} len={len(raw)}")
+                logger.debug(f"[QQGM] log_raw_text id={target_id} len={len(raw)}")
                 return raw, 200, _cors
             return "未找到该日志", 404, _cors
         except Exception as e:
@@ -1806,7 +1815,7 @@ class WebMixin:
                 )
             return jsonify({"status": "success", "data": logs})
         except Exception as e:
-            logger.exception("[GroupMgr] 导出审核日志失败")
+            logger.exception("[QQGM] 导出审核日志失败")
             return self._web_error_response(str(e), 500)
 
     # Issue #89：WebUI 群卡片展示机器人是否为管理员。单次最多查询的群数与总耗时上限，
@@ -1942,7 +1951,7 @@ class WebMixin:
                 return jsonify({"status": "success", "data": fallback, "stale": True, "message": "获取群列表超时，已显示本地缓存/配置群"})
             return jsonify({"status": "error", "message": "获取群列表超时，请稍后重试"})
         except Exception as e:
-            logger.warning(f"[GroupMgr] WebUI 获取群列表失败: {e!r}")
+            logger.warning(f"[QQGM] WebUI 获取群列表失败: {e!r}")
             cache = self._current_web_group_snapshot()
             if self._web_cache_has_snapshot(cache):
                 return jsonify({"status": "success", "data": cache.get("data", []), "stale": True, "message": f"获取群列表失败，已显示缓存: {self._format_web_error(e)}"})
@@ -2032,7 +2041,7 @@ class WebMixin:
                 return jsonify({"status": "success", "data": fallback, "stale": True, "message": "获取群成员超时，已显示本地缓存/记录成员"})
             return jsonify({"status": "error", "message": "获取群成员超时，请稍后重试"})
         except Exception as e:
-            logger.warning(f"[GroupMgr] WebUI 获取群成员失败 group={group_id}: {e!r}")
+            logger.warning(f"[QQGM] WebUI 获取群成员失败 group={group_id}: {e!r}")
             cached = self._current_web_member_snapshot(group_id)
             if self._web_cache_has_snapshot(cached):
                 return jsonify({"status": "success", "data": cached.get("data", []), "stale": True, "message": f"获取群成员失败，已显示缓存: {self._format_web_error(e)}"})
@@ -2334,7 +2343,7 @@ class WebMixin:
             )
             return jsonify({"status": "success", "group_id": group_id})
         except Exception as e:
-            logger.exception("[GroupMgr] 保存入群规则失败")
+            logger.exception("[QQGM] 保存入群规则失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_delete_join_rule(self):
@@ -2431,7 +2440,7 @@ class WebMixin:
             result = await self._remote_execute(group_id, action, params)
             return jsonify({"status": "success" if result.get("ok") else "error", "data": result, "message": result.get("message", "")})
         except Exception as e:
-            logger.exception("[GroupMgr] 远程执行失败")
+            logger.exception("[QQGM] 远程执行失败")
             return jsonify({"status": "error", "message": str(e)})
 
     async def _web_get_super_admins(self):

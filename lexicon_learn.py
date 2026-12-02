@@ -68,7 +68,7 @@ class LexiconLearnMixin:
         try:
             approved = self._storage.list_approved_learned("")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 载入学习词失败: {e}")
+            logger.debug(f"[QQGM] 载入学习词失败: {e}")
             return
         by_group = {}
         for row in approved:
@@ -78,7 +78,7 @@ class LexiconLearnMixin:
             self._build_learn_matcher_from_rows(gid, rows)
         if self._learn_matchers:
             total = sum(len(r) for r in by_group.values())
-            logger.info(f"[GroupMgr] 已载入 {total} 条学习词（{len(self._learn_matchers)} 个群）")
+            logger.info(f"[QQGM] 已载入 {total} 条学习词（{len(self._learn_matchers)} 个群）")
 
     def _build_learn_matcher_from_rows(self, group_id: str, rows: list) -> None:
         cats = {"ad": [], "swear": []}
@@ -106,7 +106,7 @@ class LexiconLearnMixin:
         try:
             rows = self._storage.list_approved_learned(str(group_id))
         except Exception as e:
-            logger.debug(f"[GroupMgr] 重建学习匹配器失败({group_id}): {e}")
+            logger.debug(f"[QQGM] 重建学习匹配器失败({group_id}): {e}")
             return
         self._build_learn_matcher_from_rows(str(group_id), rows)
 
@@ -197,7 +197,7 @@ class LexiconLearnMixin:
             try:
                 await self._learn_mine_group(gid)
             except Exception as e:
-                logger.warning(f"[GroupMgr] 群 {gid} 上下文学习出错: {e}")
+                logger.warning(f"[QQGM] 群 {gid} 上下文学习出错: {e}")
 
     async def _learn_mine_group(self, group_id: str) -> None:
         gid = str(group_id)
@@ -250,7 +250,7 @@ class LexiconLearnMixin:
                 info = self._storage.upsert_learned_candidate(
                     gid, kw, category, reason, sample, confidence, now, source="llm")
             except Exception as e:
-                logger.debug(f"[GroupMgr] 写学习候选失败({gid}/{kw}): {e}")
+                logger.debug(f"[QQGM] 写学习候选失败({gid}/{kw}): {e}")
                 continue
             accepted += 1
             # 自动生效：仅在 auto_apply 开启且候选仍 pending 时，走【多维度自动审批门】。
@@ -263,10 +263,10 @@ class LexiconLearnMixin:
                 if verdict.get("approved"):
                     self._learn_approve_by_keyword(gid, kw)
                     applied += 1
-                    logger.info(f"[GroupMgr] 群 {gid} 学习词自动审批通过「{kw}」：{verdict.get('note','')}")
+                    logger.info(f"[QQGM] 群 {gid} 学习词自动审批通过「{kw}」：{verdict.get('note','')}")
         if accepted:
             logger.info(
-                f"[GroupMgr] 群 {gid} 上下文学习：新增/累计 {accepted} 个候选"
+                f"[QQGM] 群 {gid} 上下文学习：新增/累计 {accepted} 个候选"
                 + (f"，自动生效 {applied} 个" if applied else "，待审批"))
 
     def _learn_approve_by_keyword(self, group_id: str, keyword: str) -> None:
@@ -338,7 +338,7 @@ class LexiconLearnMixin:
             data = json.loads(m.group())
             return bool(data.get("safe_to_ban", False))
         except Exception as e:
-            logger.debug(f"[GroupMgr] 学习词对抗复核失败({keyword})，保守转人工: {e}")
+            logger.debug(f"[QQGM] 学习词对抗复核失败({keyword})，保守转人工: {e}")
             return False
 
     # ---------------- LLM 调用与解析 ----------------
@@ -375,7 +375,7 @@ class LexiconLearnMixin:
             return await self._run_llm_with_limits(
                 lambda: self._call_llm_safe(system_prompt, prompt))
         except Exception as e:
-            logger.debug(f"[GroupMgr] 学习 LLM 调用失败({group_id}): {e}")
+            logger.debug(f"[QQGM] 学习 LLM 调用失败({group_id}): {e}")
             return ""
 
     @staticmethod

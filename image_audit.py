@@ -210,7 +210,7 @@ class ImageAuditMixin:
         try:
             await session.close()
         except Exception as exc:
-            logger.debug(f"[GroupMgr] 关闭图片下载会话失败: {exc}")
+            logger.debug(f"[QQGM] 关闭图片下载会话失败: {exc}")
 
     @staticmethod
     def _is_gif_url(url: str) -> bool:
@@ -365,7 +365,7 @@ class ImageAuditMixin:
                     self._cache_image_evidence(image_url, "ocr", result)
                     return result
             except Exception as exc:
-                logger.debug(f"[GroupMgr] OCR识别失败: {exc}")
+                logger.debug(f"[QQGM] OCR识别失败: {exc}")
             return ""
 
         results = await self._map_image_work(
@@ -399,10 +399,10 @@ class ImageAuditMixin:
                 timeout=LLM_CALL_TIMEOUT,
             )
         except asyncio.TimeoutError:
-            logger.warning("[GroupMgr] OCR LLM调用或排队超时")
+            logger.warning("[QQGM] OCR LLM调用或排队超时")
             return ""
         except Exception as exc:
-            logger.debug(f"[GroupMgr] OCR LLM调用失败: {exc}")
+            logger.debug(f"[QQGM] OCR LLM调用失败: {exc}")
             return ""
         finally:
             if acquired:
@@ -503,10 +503,10 @@ class ImageAuditMixin:
                         if response:
                             return self._extract_llm_text(response)
                     except Exception as exc:
-                        logger.debug(f"[GroupMgr] OCR LLM单次调用失败: {exc}")
+                        logger.debug(f"[QQGM] OCR LLM单次调用失败: {exc}")
             return ""
         except Exception as exc:
-            logger.debug(f"[GroupMgr] OCR LLM调用失败: {exc}")
+            logger.debug(f"[QQGM] OCR LLM调用失败: {exc}")
             return ""
 
     async def _apply_ocr(
@@ -559,7 +559,7 @@ class ImageAuditMixin:
                 raise
             if pending:
                 logger.warning(
-                    f"[GroupMgr] 单条消息图片审核总时长超限: group={group_id}, "
+                    f"[QQGM] 单条消息图片审核总时长超限: group={group_id}, "
                     f"pending={len(pending)}"
                 )
                 for task in pending:
@@ -571,7 +571,7 @@ class ImageAuditMixin:
                 try:
                     result = task.result()
                 except Exception as exc:
-                    logger.debug(f"[GroupMgr] 图片{name}分支失败: {exc}")
+                    logger.debug(f"[QQGM] 图片{name}分支失败: {exc}")
                     continue
                 if name == "qr":
                     qr_text = result
@@ -596,7 +596,7 @@ class ImageAuditMixin:
             marker = "[图片消息：视觉模型未返回可用识别结果]"
             text = text + "\n" + marker if text else marker
             logger.warning(
-                f"[GroupMgr] 全量审核未取得图片识别结果: group={group_id}, "
+                f"[QQGM] 全量审核未取得图片识别结果: group={group_id}, "
                 f"images={len(self._select_image_urls(image_urls))}"
             )
         if not text:
@@ -610,7 +610,7 @@ class ImageAuditMixin:
             if not getattr(self, "_qr_warned", False):
                 self._qr_warned = True
                 logger.warning(
-                    "[GroupMgr] 已开启二维码解码但解码库(opencv-python-headless)不可用，功能不生效。"
+                    "[QQGM] 已开启二维码解码但解码库(opencv-python-headless)不可用，功能不生效。"
                     "正常情况下随插件依赖已自动安装；若手动删除过可重装: "
                     "pip install opencv-python-headless numpy"
                 )
@@ -629,7 +629,7 @@ class ImageAuditMixin:
                     self._cache_image_evidence(url, "qr", "\n".join(values))
                 return values
             except Exception as exc:
-                logger.debug(f"[GroupMgr] 二维码解码失败: {exc}")
+                logger.debug(f"[QQGM] 二维码解码失败: {exc}")
                 return []
 
         selected_urls = self._select_image_urls(image_urls)
@@ -638,7 +638,7 @@ class ImageAuditMixin:
         )
         hit_count = sum(len(values or []) for values in decoded)
         if hit_count:
-            logger.info(f"[GroupMgr] 二维码解码命中 {hit_count} 条")
+            logger.info(f"[QQGM] 二维码解码命中 {hit_count} 条")
         joined = ["\n".join(values or []) for values in decoded]
         return self._format_image_evidence(joined, "二维码")
 
@@ -664,7 +664,7 @@ class ImageAuditMixin:
                     lambda _future, sem=semaphore: sem.release()
                 )
                 acquired = False
-            logger.debug("[GroupMgr] 二维码解码或排队超时")
+            logger.debug("[QQGM] 二维码解码或排队超时")
             return []
         except asyncio.CancelledError:
             if acquired and future is not None:
@@ -706,11 +706,11 @@ class ImageAuditMixin:
                 timeout=IMAGE_DNS_TIMEOUT,
             )
         except asyncio.TimeoutError:
-            logger.debug(f"[GroupMgr] 图片地址 DNS 解析超时: {parsed.hostname}")
+            logger.debug(f"[QQGM] 图片地址 DNS 解析超时: {parsed.hostname}")
             return False
         if is_private:
             logger.debug(
-                f"[GroupMgr] 拒绝下载内网/不可解析地址图片: {parsed.hostname}"
+                f"[QQGM] 拒绝下载内网/不可解析地址图片: {parsed.hostname}"
             )
         return not is_private
 
@@ -796,10 +796,10 @@ class ImageAuditMixin:
                     return None
             return None
         except asyncio.TimeoutError:
-            logger.debug(f"[GroupMgr] 图片下载排队或请求超时({url[:60]})")
+            logger.debug(f"[QQGM] 图片下载排队或请求超时({url[:60]})")
             return None
         except Exception as exc:
-            logger.debug(f"[GroupMgr] 下载图片失败({url[:60]}): {exc}")
+            logger.debug(f"[QQGM] 下载图片失败({url[:60]}): {exc}")
             return None
         finally:
             if acquired:

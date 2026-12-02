@@ -75,7 +75,7 @@ class CommandsMixin:
             result = self._extract_data_result(result)
             messages = result.get('messages', []) if isinstance(result, dict) else []
         except Exception as e:
-            logger.warning(f"[GroupMgr] 获取历史消息失败: {e}")
+            logger.warning(f"[QQGM] 获取历史消息失败: {e}")
             return 0, []
         now = int(time.time())
         cutoff = now - days * 24 * 3600
@@ -214,7 +214,7 @@ class CommandsMixin:
                         # 每条撤回之间休眠 0.5 秒，防止 API 频率限制
                         await asyncio.sleep(0.5)
                     except Exception as e:
-                        logger.debug(f"[GroupMgr] 撤回消息{msg_id}失败: {e}")
+                        logger.debug(f"[QQGM] 撤回消息{msg_id}失败: {e}")
             yield event.plain_result(f"已尝试撤回 {recalled} 条消息")
         except Exception as e:
             yield event.plain_result(f"撤回失败: {e}")
@@ -791,7 +791,7 @@ class CommandsMixin:
                         # 每条撤回间隔 0.5 秒，避免 OneBot 频率限制导致后续消息撤回失败
                         await asyncio.sleep(0.5)
                     except Exception as e:
-                        logger.debug(f"[GroupMgr] 撤回消息{msg_id}失败: {e}")
+                        logger.debug(f"[QQGM] 撤回消息{msg_id}失败: {e}")
             filter_desc = f"（用户{target_user}）" if target_user else ""
             yield event.plain_result(f"已尝试撤回 {recalled} 条消息{filter_desc}")
         except Exception as e:

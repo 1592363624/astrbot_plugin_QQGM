@@ -1,14 +1,14 @@
-# QQ群智能守护者 (GroupGuardian) – 项目概述
+# QQGM -- QQ群智能守护者 · 项目概述
 
 **累计反思 40 次**
 
 ## 1. 项目简介
 
-GroupGuardian 是面向 AstrBot（Python 3.10+）的综合 QQ 群管理插件，提供 28 项群管功能、AI/LLM 审核、SQLite 词库与日志、OCR/视觉审核、防刷屏、名片监控、自适应词库学习及 AstrBot Dashboard WebUI。支持 OneBot 生态（NapCat、LLOneBot 等），通过 `register_web_api` 复用 Dashboard 鉴权，不启动独立 Web 服务。
+QQGM 是面向 AstrBot（Python 3.10+）的综合 QQ 群管理插件，提供 28 项群管功能、AI/LLM 审核、SQLite 词库与日志、OCR/视觉审核、防刷屏、名片监控、自适应词库学习及 AstrBot Dashboard WebUI。支持 OneBot 生态（NapCat、LLOneBot 等），通过 `register_web_api` 复用 Dashboard 鉴权，不启动独立 Web 服务。
 
 ## 2. 技术栈与结构
 
-- 存储：`group_guardian.db`（运行时日志/状态）与 `lexicon.db`（外置词库）
+- 存储：`qqgm.db`（运行时日志/状态）与 `lexicon.db`（外置词库）
 - 审核：Aho-Corasick/纯 Python Trie + 正则回退 + LLM 二审；支持上下文、嵌套消息、Base 编码、OCR/GIF/表情和全量 AI 模式
 - 主要模块：`main.py` 入口；`commands.py` 命令；`moderation.py` 审核；`anti_flood.py` 刷屏；`card_monitor.py` 名片；`appeal.py` 申诉/解禁；`membership.py` 入群；`storage.py` 持久化；`web.py` Web API；`llm_tools.py` AI 工具；`onebot.py` 协议适配；`scheduler.py` 调度；`pages/dashboard/` 前端
 - 可选同步组件涉及本地 SQLite、远端 API、审计日志和远程动作；必须按分布式状态机审查，不能只看 HTTP 200 或测试总数。

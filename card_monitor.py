@@ -305,7 +305,7 @@ class CardMonitorMixin:
                 last_error = e
             if attempt == 0:
                 await asyncio.sleep(0.5)
-        logger.debug(f"[GroupMgr] 查询成员名片失败({group_id}/{user_id}): {last_error}")
+        logger.debug(f"[QQGM] 查询成员名片失败({group_id}/{user_id}): {last_error}")
         return None
 
     async def _is_card_audit_admin_exempt(
@@ -325,7 +325,7 @@ class CardMonitorMixin:
             if str(user_id) in {str(value) for value in (admin_ids or set())}:
                 return True
         except Exception as e:
-            logger.debug(f"[GroupMgr] 读取名片审核管理员豁免名单失败: {e}")
+            logger.debug(f"[QQGM] 读取名片审核管理员豁免名单失败: {e}")
 
         role = member_role
         if role is _CARD_ROLE_UNSET:
@@ -337,7 +337,7 @@ class CardMonitorMixin:
                 )
             except Exception as e:
                 logger.debug(
-                    f"[GroupMgr] 查询名片审核成员角色失败({group_id}/{user_id}): {e}"
+                    f"[QQGM] 查询名片审核成员角色失败({group_id}/{user_id}): {e}"
                 )
                 role = ""
         return str(role or "").lower() in ("admin", "owner")
@@ -384,13 +384,13 @@ class CardMonitorMixin:
                     and time.monotonic() - recent[1] < 30):
                 return False
             logger.info(
-                f"[GroupMgr] 收到名片变更({source}): 群{group_id} 用户{user_id} "
+                f"[QQGM] 收到名片变更({source}): 群{group_id} 用户{user_id} "
                 f"「{card_old}」->「{card_new}」"
             )
             if not self._card_monitor_active(group_id):
                 if source == "join":
                     self._mark_card_pending(group_id, user_id)
-                logger.debug(f"[GroupMgr] 名片监控未生效，跳过（群{group_id}）")
+                logger.debug(f"[QQGM] 名片监控未生效，跳过（群{group_id}）")
                 return False
             # notice 事件的群号有时只存在 raw_event 中，而 _check_group_access
             # 依赖 AstrBot 事件对象暴露 group_id。始终先按已解析出的显式群号
@@ -402,7 +402,7 @@ class CardMonitorMixin:
             if not allowed:
                 if source == "join":
                     self._mark_card_pending(group_id, user_id)
-                logger.debug(f"[GroupMgr] 名片监控跳过：{reason}")
+                logger.debug(f"[QQGM] 名片监控跳过：{reason}")
                 return False
             protected = None
             if self._cfg("card_protect_enabled", False, group_id=group_id):
@@ -448,7 +448,7 @@ class CardMonitorMixin:
                 )
                 if audit_exempt:
                     logger.debug(
-                        f"[GroupMgr] 管理员豁免违规名片审核({group_id}/{user_id})"
+                        f"[QQGM] 管理员豁免违规名片审核({group_id}/{user_id})"
                     )
             if (not restored and not protection_failed
                     and (link_only or full_audit) and not audit_exempt):
@@ -536,7 +536,7 @@ class CardMonitorMixin:
             if hasattr(self, "_swear_matcher") and self._swear_matcher.is_match(text):
                 hits["swear"] = True
         except Exception as e:
-            logger.debug(f"[GroupMgr] 名片违禁词检测失败: {e}")
+            logger.debug(f"[QQGM] 名片违禁词检测失败: {e}")
         # 引流可疑（加我/vx/代购/兼职…）：单独一类，不直接判违规，交 LLM 上下文定夺
         if _PROMO_SUSPECT_RE.search(text):
             hits["promo"] = True
@@ -600,7 +600,7 @@ class CardMonitorMixin:
                     return bool(hit_types)
                 return bool(normalized.get("violation", False))
         except Exception as e:
-            logger.debug(f"[GroupMgr] 名片 LLM 审核失败，回退按初筛判定: {e}")
+            logger.debug(f"[QQGM] 名片 LLM 审核失败，回退按初筛判定: {e}")
         # LLM 失败/返回无法解析：回退到初筛结论。
         # 必须是 bool(hit_types) 而不是 True——否则开了 card_audit_llm_always 时，
         # 初筛没命中的正常名片会因 LLM 不可用被全部误还原。
@@ -618,7 +618,7 @@ class CardMonitorMixin:
         ok, err = await self._call_group_api(client, 'set_group_card', "还原名片",
                                              group_id=gid, user_id=uid, card=card or "")
         if not ok:
-            logger.debug(f"[GroupMgr] 名片还原失败({group_id}/{user_id}): {err}")
+            logger.debug(f"[QQGM] 名片还原失败({group_id}/{user_id}): {err}")
         return ok
 
     async def _notify_card_group(self, group_id: str, text: str) -> None:
@@ -633,9 +633,9 @@ class CardMonitorMixin:
                     group_id=gid, message=text,
                 )
                 if not ok:
-                    logger.debug(f"[GroupMgr] 名片监控通知发送失败: {error}")
+                    logger.debug(f"[QQGM] 名片监控通知发送失败: {error}")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 名片监控通知发送失败: {e}")
+            logger.debug(f"[QQGM] 名片监控通知发送失败: {e}")
 
     def _log_card_change(self, kind: str, group_id: str, user_id: str, user_name: str,
                          old_value: str, new_value: str, action: str) -> None:
@@ -649,7 +649,7 @@ class CardMonitorMixin:
             if self._card_log_seq % 200 == 0:
                 self._storage.prune_card_change_logs(5000)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 写名片日志失败: {e}")
+            logger.debug(f"[QQGM] 写名片日志失败: {e}")
 
     async def _handle_group_card_change(self, event: AstrMessageEvent) -> bool:
         """处理 group_card（名片变更）通知。返回 True 表示已介入。"""
@@ -693,7 +693,7 @@ class CardMonitorMixin:
             if "card" not in raw:
                 self._ensure_card_sync_state()
                 self._mark_card_pending(group_id, user_id)
-                logger.debug(f"[GroupMgr] 入群名片查询无结果({group_id}/{user_id})")
+                logger.debug(f"[QQGM] 入群名片查询无结果({group_id}/{user_id})")
                 return False
             member = (str(raw.get("card", "") or ""), str(raw.get("nickname", "") or ""))
         card_new, user_name = member
@@ -733,7 +733,7 @@ class CardMonitorMixin:
                     groups.add(str(item.get("group_id")))
             group_list_ok = True
         except Exception as e:
-            logger.debug(f"[GroupMgr] 获取群列表用于名片同步失败: {e}")
+            logger.debug(f"[QQGM] 获取群列表用于名片同步失败: {e}")
             groups.update(self._card_sync_known_groups)
         # 保护名单所在群即使不在快照里也应被轮询。
         try:
@@ -778,12 +778,12 @@ class CardMonitorMixin:
                     result, "获取群成员列表"
                 )
                 if not ok:
-                    logger.debug(f"[GroupMgr] 获取群成员列表失败({group_id}): {error}")
+                    logger.debug(f"[QQGM] 获取群成员列表失败({group_id}): {error}")
                     continue
                 payload = self._extract_data_result(result)
                 if not isinstance(payload, (list, dict)):
                     logger.debug(
-                        f"[GroupMgr] 获取群成员列表返回不兼容数据({group_id}): "
+                        f"[QQGM] 获取群成员列表返回不兼容数据({group_id}): "
                         f"{type(payload).__name__}"
                     )
                     continue
@@ -791,7 +791,7 @@ class CardMonitorMixin:
                 # 一个可查询的群至少包含机器人自身；空列表通常是协议端失败但
                 # 未设置 retcode/status。保留旧快照，避免下轮把全群当首次基线。
                 if not isinstance(members, list) or not members:
-                    logger.debug(f"[GroupMgr] 获取群成员列表为空({group_id})，保留旧快照")
+                    logger.debug(f"[QQGM] 获取群成员列表为空({group_id})，保留旧快照")
                     continue
                 usable_member_rows = [
                     member for member in members
@@ -800,12 +800,12 @@ class CardMonitorMixin:
                 ]
                 if not usable_member_rows:
                     logger.debug(
-                        f"[GroupMgr] 获取群成员列表无可用 user_id({group_id})，"
+                        f"[QQGM] 获取群成员列表无可用 user_id({group_id})，"
                         "保留旧快照"
                     )
                     continue
             except Exception as e:
-                logger.debug(f"[GroupMgr] 名片同步获取成员失败({group_id}): {e}")
+                logger.debug(f"[QQGM] 名片同步获取成员失败({group_id}): {e}")
                 continue
 
             protected_cards = {}
@@ -817,7 +817,7 @@ class CardMonitorMixin:
                         if item.get("user_id") is not None
                     }
                 except Exception as e:
-                    logger.debug(f"[GroupMgr] 读取名片保护名单失败({group_id}): {e}")
+                    logger.debug(f"[QQGM] 读取名片保护名单失败({group_id}): {e}")
 
             current = {}
             seen_member_ids = set()
@@ -885,7 +885,7 @@ class CardMonitorMixin:
                 # malformed snapshot. Never turn it into an empty membership
                 # baseline and erase the last known-good state.
                 logger.debug(
-                    f"[GroupMgr] 获取群成员列表未形成可用名片快照({group_id})，"
+                    f"[QQGM] 获取群成员列表未形成可用名片快照({group_id})，"
                     "保留旧快照"
                 )
                 continue
@@ -912,7 +912,7 @@ class CardMonitorMixin:
                 self._card_snapshots[group_id] = merged
                 self._card_sync_known_groups.add(group_id)
         if changed:
-            logger.info(f"[GroupMgr] 名片周期同步处理 {changed} 条变更")
+            logger.info(f"[QQGM] 名片周期同步处理 {changed} 条变更")
         return changed
 
     async def _handle_group_admin_change(self, event: AstrMessageEvent) -> bool:
@@ -925,7 +925,7 @@ class CardMonitorMixin:
         sub_type = str(raw.get("sub_type", ""))  # set / unset
         if not group_id or not user_id or sub_type not in ("set", "unset"):
             return False
-        logger.info(f"[GroupMgr] 收到管理员任免事件: 群{group_id} 用户{user_id} {sub_type}")
+        logger.info(f"[QQGM] 收到管理员任免事件: 群{group_id} 用户{user_id} {sub_type}")
         if not self._card_monitor_active(group_id):
             return False
         # Notice wrappers do not always expose group_id through AstrBot's

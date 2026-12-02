@@ -92,14 +92,14 @@ class UtilitiesMixin:
             if new_admins:
                 for a in new_admins:
                     self._managed_list_add("admin", a)
-                logger.info(f"[GroupMgr] 自动同步AstrBot管理员到插件admin名单: {new_admins}")
+                logger.info(f"[QQGM] 自动同步AstrBot管理员到插件admin名单: {new_admins}")
         except Exception as _e:
-            logger.debug(f"[GroupMgr] 同步AstrBot管理员失败: {_e}")
+            logger.debug(f"[QQGM] 同步AstrBot管理员失败: {_e}")
 
     def _save_config_safe(self) -> bool:
         # 安全保存配置：调用 AstrBotConfig.save_config()，失败时记录异常但不抛错。
         if not hasattr(self.config, "save_config"):
-            logger.warning("[GroupMgr] 当前配置对象不支持 save_config()，本次修改仅保留在内存中")
+            logger.warning("[QQGM] 当前配置对象不支持 save_config()，本次修改仅保留在内存中")
             return False
         try:
             self.config.save_config()
@@ -140,7 +140,7 @@ class UtilitiesMixin:
                 setattr(self, set_attr, set(values))
         if not migrated_flag:
             self._storage.set_meta("lists_migrated", "1")
-            logger.info("[GroupMgr] 单群管理类名单已迁移到 SQLite(managed_lists)")
+            logger.info("[QQGM] 单群管理类名单已迁移到 SQLite(managed_lists)")
 
     def _managed_list_add(self, list_type: str, value: str) -> bool:
         """向 DB 名单添加一项并同步内存 list/set。返回是否实际新增。"""
@@ -177,7 +177,7 @@ class UtilitiesMixin:
             with open(schema_path, 'r', encoding='utf-8') as f:
                 return json.load(f)
         except Exception as e:
-            logger.warning(f"[GroupMgr] 加载配置schema失败: {e}")
+            logger.warning(f"[QQGM] 加载配置schema失败: {e}")
             return {}
 
     def _get_data_dir(self):
@@ -560,13 +560,13 @@ class UtilitiesMixin:
     def _load_lexicon(self) -> Dict[str, Dict]:
         try:
             categories = self._storage.load_lexicon()
-            logger.info(f"[GroupMgr] 已从 SQLite 加载外置词库: {len(categories)} 个分类")
+            logger.info(f"[QQGM] 已从 SQLite 加载外置词库: {len(categories)} 个分类")
             for cat_name, cat_data in categories.items():
                 keywords = cat_data.get("keywords", [])
-                logger.info(f"[GroupMgr]   - {cat_name}: {len(keywords)} 条关键词")
+                logger.info(f"[QQGM]   - {cat_name}: {len(keywords)} 条关键词")
             return categories
         except Exception as e:
-            logger.error(f"[GroupMgr] 加载 SQLite 外置词库失败: {e}")
+            logger.error(f"[QQGM] 加载 SQLite 外置词库失败: {e}")
             return {}
 
     def _lexicon_switch_map(self, group_id: str = None) -> Dict[str, bool]:
@@ -645,7 +645,7 @@ class UtilitiesMixin:
                 continue
             match = automaton.first_match(text)
             if match is not None:
-                logger.debug(f"[GroupMgr] 词库命中 [{cat_name}], 示例='{match[1]}'")
+                logger.debug(f"[QQGM] 词库命中 [{cat_name}], 示例='{match[1]}'")
                 result[cat_name] = True
             else:
                 result[cat_name] = False
@@ -694,7 +694,7 @@ class UtilitiesMixin:
                         parts.append('[合并转发消息]')
                     return ''.join(parts) or '[空消息]'
             except Exception as e:
-                logger.debug(f"[GroupMgr] 递归格式化消息失败，回退兼容解析: {e}")
+                logger.debug(f"[QQGM] 递归格式化消息失败，回退兼容解析: {e}")
 
         parts = []
         for seg in raw_message:

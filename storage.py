@@ -27,7 +27,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
     def __init__(self, data_dir: Path, plugin_dir: str):
         self.data_dir = Path(data_dir)
         self.plugin_dir = Path(plugin_dir)
-        self.db_path = self.data_dir / "group_guardian.db"
+        self.db_path = self.data_dir / "qqgm.db"
         self.seed_lexicon_db_path = self.plugin_dir / "lexicon.db"
         self.legacy_logs_path = self.data_dir / "moderation_logs.json"
 
@@ -44,12 +44,12 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                 stats = ensure_swear_expansion(conn)
             if stats.get("inserted"):
                 logger.info(
-                    f"[GroupMgr] 已应用辱骂词库扩展: 新增 {stats['inserted']} 条，"
+                    f"[QQGM] 已应用辱骂词库扩展: 新增 {stats['inserted']} 条，"
                     f"当前共 {stats['total_swear_rules']} 条"
                 )
         except Exception as e:
             # 词库扩展失败不应阻止插件启动；原有 seed 规则仍可继续工作。
-            logger.warning(f"[GroupMgr] 应用辱骂词库扩展失败: {e}")
+            logger.warning(f"[QQGM] 应用辱骂词库扩展失败: {e}")
 
     def db_mtime(self) -> float:
         try:
@@ -336,7 +336,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         if self.seed_lexicon_db_path.exists():
             imported = self.import_lexicon_db(self.seed_lexicon_db_path)
             if imported:
-                logger.info(f"[GroupMgr] 已从 lexicon.db 导入词库: {imported} 条")
+                logger.info(f"[QQGM] 已从 lexicon.db 导入词库: {imported} 条")
 
     def _ensure_seed_rules(self) -> None:
         # 从内置 lexicon.db 读取 moderation_rules 表导入到运行库，已有则跳过。
@@ -360,7 +360,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                 rules[cat].append(r["pattern"])
             self.seed_moderation_rules(rules)
         except Exception as e:
-            logger.warning(f"[GroupMgr] 从 lexicon.db 导入正则规则失败: {e}")
+            logger.warning(f"[QQGM] 从 lexicon.db 导入正则规则失败: {e}")
 
     def seed_moderation_rules(self, rules: Dict[str, List[str]]) -> None:
         # 将正则规则写入 moderation_rules 表，已有则不重复导入。
@@ -375,9 +375,9 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                             (category, pattern),
                         )
                     except Exception:
-                        logger.debug(f"[GroupMgr] 跳过无效规则 [{category}]: {pattern[:50]}")
+                        logger.debug(f"[QQGM] 跳过无效规则 [{category}]: {pattern[:50]}")
             conn.commit()
-        logger.info(f"[GroupMgr] 已导入 {len(rules)} 类正则规则到数据库")
+        logger.info(f"[QQGM] 已导入 {len(rules)} 类正则规则到数据库")
 
     def load_moderation_rules(self, category: str = "") -> List[str]:
         # 从 moderation_rules 表按分类加载已启用的正则 pattern。
@@ -869,7 +869,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                     )
                     imported += cur.rowcount if cur.rowcount else 0
                 except Exception:
-                    logger.debug("[GroupMgr] 跳过一条无法导入的旧日志", exc_info=True)
+                    logger.debug("[QQGM] 跳过一条无法导入的旧日志", exc_info=True)
             conn.commit()
         return imported
 
@@ -888,7 +888,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             try:
                 shutil.copy2(self.legacy_logs_path, backup)
             except Exception:
-                logger.warning("[GroupMgr] 旧日志备份失败，将继续删除原文件", exc_info=True)
+                logger.warning("[QQGM] 旧日志备份失败，将继续删除原文件", exc_info=True)
             os.remove(self.legacy_logs_path)
         return imported
 

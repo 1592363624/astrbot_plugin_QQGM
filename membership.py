@@ -156,7 +156,7 @@ class MembershipMixin:
 
             json_match = _re.search(r"\{.*\}", response_text, _re.DOTALL)
             if not json_match:
-                logger.warning(f"[GroupMgr] 入群LLM返回非JSON格式: {response_text[:200]}")
+                logger.warning(f"[QQGM] 入群LLM返回非JSON格式: {response_text[:200]}")
                 return {"accept": None, "reason": "LLM返回格式异常", "fallback": True}
             return self._normalize_join_llm_result(
                 json.loads(json_match.group()),
@@ -164,13 +164,13 @@ class MembershipMixin:
                 allow_manual=allow_manual,
             )
         except json.JSONDecodeError as e:
-            logger.warning(f"[GroupMgr] 入群LLM返回JSON解析失败: {e}")
+            logger.warning(f"[QQGM] 入群LLM返回JSON解析失败: {e}")
             return {"accept": None, "reason": "JSON解析失败", "fallback": True}
         except asyncio.TimeoutError:
-            logger.warning("[GroupMgr] 入群LLM审核调用超时(60s)")
+            logger.warning("[QQGM] 入群LLM审核调用超时(60s)")
             return {"accept": None, "reason": "LLM调用超时", "fallback": True}
         except Exception as e:
-            logger.warning(f"[GroupMgr] 入群LLM审核调用失败: {e}")
+            logger.warning(f"[QQGM] 入群LLM审核调用失败: {e}")
             return {
                 "accept": None, "reason": f"LLM调用失败: {str(e)[:100]}",
                 "fallback": True,
@@ -201,9 +201,9 @@ class MembershipMixin:
             # 事件循环会提前一个时钟粒度（Windows 约 15.6ms）触发超时，上一条查询超时返回时
             # 预算可能还剩几毫秒；不足 20ms 视为耗尽，避免再发起一条注定超时的查询。
             if remaining <= 0.02:
-                logger.warning("[GroupMgr] 入群Web Search总时间预算已耗尽")
+                logger.warning("[QQGM] 入群Web Search总时间预算已耗尽")
                 break
-            logger.info(f"[GroupMgr] 入群Web Search开始 query={safe_query!r}")
+            logger.info(f"[QQGM] 入群Web Search开始 query={safe_query!r}")
             query_timeout = min(
                 self.JOIN_WEB_SEARCH_PER_QUERY_TIMEOUT_SECONDS, remaining
             )
@@ -220,19 +220,19 @@ class MembershipMixin:
                 )
             except asyncio.TimeoutError:
                 logger.warning(
-                    f"[GroupMgr] 入群Web Search单次查询超时 "
+                    f"[QQGM] 入群Web Search单次查询超时 "
                     f"query={safe_query!r} timeout={query_timeout:.1f}s"
                 )
                 continue
             except Exception as e:
                 logger.warning(
-                    f"[GroupMgr] 入群Web Search单次查询失败 "
+                    f"[QQGM] 入群Web Search单次查询失败 "
                     f"query={safe_query!r}: {str(e)[:160]}"
                 )
                 continue
             text = str(result or "").strip()
             if not text or text.lower().startswith("error:"):
-                logger.warning(f"[GroupMgr] 入群Web Search失败: {text[:200] or '空结果'}")
+                logger.warning(f"[QQGM] 入群Web Search失败: {text[:200] or '空结果'}")
                 continue
             result_count = 0
             try:
@@ -242,7 +242,7 @@ class MembershipMixin:
             except (json.JSONDecodeError, ValueError):
                 pass
             logger.info(
-                f"[GroupMgr] 入群Web Search完成 query={safe_query!r} "
+                f"[QQGM] 入群Web Search完成 query={safe_query!r} "
                 f"results={result_count} chars={len(text)}"
             )
             evidence.append(f"【搜索词】{query}\n{text}")
@@ -331,7 +331,7 @@ class MembershipMixin:
         if first_result.get("fallback", True):
             return first_result
         logger.info(
-            f"[GroupMgr] 入群LLM初审完成 group={group_id} user={user_id} "
+            f"[QQGM] 入群LLM初审完成 group={group_id} user={user_id} "
             f"decision={first_result.get('decision', 'unknown')}"
         )
         if first_result.get("decision") != "search":
@@ -342,20 +342,20 @@ class MembershipMixin:
         )
         queries = first_result.get("search_queries", [])[:max_queries]
         logger.info(
-            f"[GroupMgr] 入群LLM触发搜索 group={group_id} user={user_id} "
+            f"[QQGM] 入群LLM触发搜索 group={group_id} user={user_id} "
             f"queries={len(queries)}"
         )
         try:
             evidence = await self._join_web_search(event, queries)
         except asyncio.TimeoutError:
-            logger.warning("[GroupMgr] 入群Web Search调用超时(30s)")
+            logger.warning("[QQGM] 入群Web Search调用超时(30s)")
             evidence = ""
         except Exception as e:
-            logger.warning(f"[GroupMgr] 入群Web Search调用失败: {e}")
+            logger.warning(f"[QQGM] 入群Web Search调用失败: {e}")
             evidence = ""
         if not evidence:
             logger.warning(
-                f"[GroupMgr] 入群Web Search无有效证据 group={group_id} "
+                f"[QQGM] 入群Web Search无有效证据 group={group_id} "
                 f"user={user_id}，转人工审核"
             )
             return self._manual_join_result(
@@ -381,7 +381,7 @@ class MembershipMixin:
             '{"decision":"manual","reason":"搜索后仍无法可靠确认"}'
         )
         logger.info(
-            f"[GroupMgr] 入群LLM搜索复审开始 group={group_id} user={user_id} "
+            f"[QQGM] 入群LLM搜索复审开始 group={group_id} user={user_id} "
             f"evidence_chars={len(evidence)}"
         )
         review_result = await self._invoke_join_llm(
@@ -395,7 +395,7 @@ class MembershipMixin:
                 f"搜索证据复审失败，转人工审核: {failure_reason}"
             )
         logger.info(
-            f"[GroupMgr] 入群LLM搜索复审完成 group={group_id} user={user_id} "
+            f"[QQGM] 入群LLM搜索复审完成 group={group_id} user={user_id} "
             f"decision={review_result.get('decision', 'fallback') if not review_result.get('fallback', True) else 'fallback'}"
         )
         return review_result
@@ -464,7 +464,7 @@ class MembershipMixin:
             if rule is None:
                 rule = self._storage.get_join_audit_rule("default")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 读取入群规则失败: {e}")
+            logger.debug(f"[QQGM] 读取入群规则失败: {e}")
 
         if rule is None:
             resolved = {
@@ -549,7 +549,7 @@ class MembershipMixin:
         raw = self._get_raw_event(event)
         flag = str(raw.get("flag", "") or "") if isinstance(raw, dict) else ""
         if flag and self._join_request_seen(flag):
-            logger.info(f"[GroupMgr] 忽略重复上报的加群申请 flag={flag}")
+            logger.info(f"[QQGM] 忽略重复上报的加群申请 flag={flag}")
             return True
         handled = False
         try:
@@ -674,7 +674,7 @@ class MembershipMixin:
                 llm_reason = str(llm_result.get("reason", "") or "无理由")
                 if llm_result.get("decision") == "manual":
                     logger.info(
-                        f"[GroupMgr] 入群LLM转人工 group={group_id} "
+                        f"[QQGM] 入群LLM转人工 group={group_id} "
                         f"user={user_id}: {llm_reason}"
                     )
                     # 转人工不再静默：群内发待审核通知，管理员引用回复完成人工审核
@@ -757,15 +757,15 @@ class MembershipMixin:
                         group_id=gid_int, message=text,
                     )
                     if not ok:
-                        logger.debug(f"[GroupMgr] 入群审核通知发送失败: {error}")
+                        logger.debug(f"[QQGM] 入群审核通知发送失败: {error}")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 入群审核通知发送失败: {e}")
+            logger.debug(f"[QQGM] 入群审核通知发送失败: {e}")
 
     async def _process_group_request(self, event: AstrMessageEvent, flag: str, sub_type: str,
                                      approve: bool, reason: str = "") -> bool:
         client = await self._get_client(event)
         if not client:
-            logger.warning("[GroupMgr] 处理加群申请失败: 无法获取 QQ 客户端")
+            logger.warning("[QQGM] 处理加群申请失败: 无法获取 QQ 客户端")
             return False
         try:
             payload = {"flag": flag, "sub_type": sub_type, "approve": approve}
@@ -775,11 +775,11 @@ class MembershipMixin:
                 client, "set_group_add_request", "处理加群申请", **payload
             )
             if not ok:
-                logger.warning(f"[GroupMgr] 处理加群申请失败: {error}")
+                logger.warning(f"[QQGM] 处理加群申请失败: {error}")
                 return False
             return True
         except Exception as e:
-            logger.warning(f"[GroupMgr] 处理加群申请失败: {e}")
+            logger.warning(f"[QQGM] 处理加群申请失败: {e}")
             return False
 
     # ---------- 转人工：群内待审核通知 + 引用回复人工审核 ----------
@@ -860,7 +860,7 @@ class MembershipMixin:
                 if level:
                     return str(level)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询申请人QQ等级失败: {e}")
+            logger.debug(f"[QQGM] 查询申请人QQ等级失败: {e}")
         return ""
 
     async def _notify_join_manual(self, event: AstrMessageEvent, flag: str, sub_type: str,
@@ -877,7 +877,7 @@ class MembershipMixin:
             return False
         client = await self._get_client(event)
         if not client:
-            logger.warning("[GroupMgr] 入群转人工通知失败: 无法获取 QQ 客户端")
+            logger.warning("[QQGM] 入群转人工通知失败: 无法获取 QQ 客户端")
             return False
         quote_review = self._cfg("join_manual_quote_review", True, group_id=group_id)
         question = self._extract_join_question(comment)
@@ -901,10 +901,10 @@ class MembershipMixin:
                 group_id=gid_int, message="\n".join(lines),
             )
         except Exception as e:
-            logger.warning(f"[GroupMgr] 入群转人工通知发送失败: {e}")
+            logger.warning(f"[QQGM] 入群转人工通知发送失败: {e}")
             return False
         if not ok:
-            logger.warning(f"[GroupMgr] 入群转人工通知发送失败: {error}")
+            logger.warning(f"[QQGM] 入群转人工通知发送失败: {error}")
             return False
         message_id = ""
         if isinstance(data, dict):
@@ -952,7 +952,7 @@ class MembershipMixin:
         sender = self._try_get_sender_id(event)
         if not await self._is_admin(event):
             logger.debug(
-                f"[GroupMgr] 非管理员({sender})尝试引用审核入群申请，已忽略"
+                f"[QQGM] 非管理员({sender})尝试引用审核入群申请，已忽略"
             )
             return False
         info = self._pop_pending_join_review(group_id, reply_id)

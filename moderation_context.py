@@ -29,7 +29,7 @@ COMBINED_HANDLED_MAX_ENTRIES = 8192
 COMBINED_HANDLED_CLEANUP_INTERVAL_SECONDS = 60
 
 _CONTEXT_EVENT_KEY_MARKER = object()
-_CONTEXT_EVENT_KEY_ATTR = "_group_guardian_context_key"
+_CONTEXT_EVENT_KEY_ATTR = "_qqgm_context_key"
 
 _COMBINED_SEMANTIC_SUSPECT_RE = re.compile(
     r"(?:日抛|周抛|月抛|plus|福利|资源|上车|接单|兼职|代理|代购|推广|引流|"
@@ -272,7 +272,7 @@ class ModerationContextMixin:
             )
             ok, error = self._check_api_result(result, "获取群消息历史")
             if not ok:
-                logger.debug(f"[GroupMgr] 获取上下文消息 API 失败: {error}")
+                logger.debug(f"[QQGM] 获取上下文消息 API 失败: {error}")
             else:
                 result = self._extract_data_result(result)
                 raw_messages = (
@@ -282,7 +282,7 @@ class ModerationContextMixin:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.debug(f"[GroupMgr] 获取上下文消息失败: {exc}")
+            logger.debug(f"[QQGM] 获取上下文消息失败: {exc}")
         finally:
             if acquired:
                 self._history_semaphore.release()
@@ -354,7 +354,7 @@ class ModerationContextMixin:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.debug(f"[GroupMgr] 获取上下文消息失败: {exc}")
+            logger.debug(f"[QQGM] 获取上下文消息失败: {exc}")
             return []
 
     def _record_moderation_context(

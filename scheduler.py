@@ -51,7 +51,7 @@ class SchedulerMixin:
                 )
         except RuntimeError:
             # 无运行中的事件循环（极少见），放弃后台任务，不影响其它功能
-            logger.debug("[GroupMgr] 无事件循环，跳过调度器启动")
+            logger.debug("[QQGM] 无事件循环，跳过调度器启动")
 
     async def _stop_scheduler(self) -> None:
         """停止后台调度 loop。在 terminate 中调用。"""
@@ -61,26 +61,26 @@ class SchedulerMixin:
             try:
                 await self._scheduler_task
             except asyncio.CancelledError:
-                logger.debug("[GroupMgr] 调度器任务已取消")
+                logger.debug("[QQGM] 调度器任务已取消")
         if self._card_sync_task and not self._card_sync_task.done():
             self._card_sync_task.cancel()
             try:
                 await self._card_sync_task
             except asyncio.CancelledError:
-                logger.debug("[GroupMgr] 名片同步任务已取消")
+                logger.debug("[QQGM] 名片同步任务已取消")
         if self._learn_task and not self._learn_task.done():
             self._learn_task.cancel()
             try:
                 await self._learn_task
             except asyncio.CancelledError:
-                logger.debug("[GroupMgr] 上下文学习任务已取消")
+                logger.debug("[QQGM] 上下文学习任务已取消")
         if (self._moderation_review_task
                 and not self._moderation_review_task.done()):
             self._moderation_review_task.cancel()
             try:
                 await self._moderation_review_task
             except asyncio.CancelledError:
-                logger.debug("[GroupMgr] 误判复盘任务已取消")
+                logger.debug("[QQGM] 误判复盘任务已取消")
 
     async def _scheduler_loop(self) -> None:
         consecutive_errors = 0
@@ -104,9 +104,9 @@ class SchedulerMixin:
                 raise
             except Exception as e:
                 consecutive_errors += 1
-                logger.warning(f"[GroupMgr] 调度任务出错({consecutive_errors}): {e}")
+                logger.warning(f"[QQGM] 调度任务出错({consecutive_errors}): {e}")
                 if consecutive_errors >= 10:
-                    logger.error("[GroupMgr] 调度器连续错误过多，暂停 5 分钟")
+                    logger.error("[QQGM] 调度器连续错误过多，暂停 5 分钟")
                     await asyncio.sleep(300)
                     consecutive_errors = 0
 
@@ -140,7 +140,7 @@ class SchedulerMixin:
                 raise
             except Exception as e:
                 consecutive_errors += 1
-                logger.warning(f"[GroupMgr] 名片周期同步出错({consecutive_errors}): {e}")
+                logger.warning(f"[QQGM] 名片周期同步出错({consecutive_errors}): {e}")
                 if consecutive_errors >= 5:
                     # 避免协议端持续异常时刷日志和请求；下一轮仍会自动恢复。
                     await asyncio.sleep(min(300, interval))
@@ -172,7 +172,7 @@ class SchedulerMixin:
                 raise
             except Exception as e:
                 consecutive_errors += 1
-                logger.warning(f"[GroupMgr] 上下文学习出错({consecutive_errors}): {e}")
+                logger.warning(f"[QQGM] 上下文学习出错({consecutive_errors}): {e}")
                 if consecutive_errors >= 5:
                     await asyncio.sleep(min(600, interval))
                     consecutive_errors = 0
@@ -212,7 +212,7 @@ class SchedulerMixin:
                 )
                 if result.get("status") == "created":
                     logger.info(
-                        "[GroupMgr] 已生成误判复盘候选: "
+                        "[QQGM] 已生成误判复盘候选: "
                         f"#{result.get('suggestion_id')}"
                     )
                 consecutive_errors = 0
@@ -221,7 +221,7 @@ class SchedulerMixin:
             except Exception as exc:
                 consecutive_errors += 1
                 logger.warning(
-                    f"[GroupMgr] 误判复盘任务出错({consecutive_errors}): {exc}"
+                    f"[QQGM] 误判复盘任务出错({consecutive_errors}): {exc}"
                 )
                 if consecutive_errors >= 5:
                     await asyncio.sleep(min(3600, interval))
@@ -264,7 +264,7 @@ class SchedulerMixin:
             ok = await self._unban_member(gid, uid)
             if ok:
                 self._storage.delete_scheduled_unban(item.get("id"))
-                logger.info(f"[GroupMgr] 定时解禁: 群{gid} 用户{uid}")
+                logger.info(f"[QQGM] 定时解禁: 群{gid} 用户{uid}")
                 continue
 
             retry_count = max(0, int(item.get("retry_count", 0) or 0)) + 1
@@ -277,7 +277,7 @@ class SchedulerMixin:
                 item.get("id"), next_retry_at, "OneBot 解禁失败"
             )
             logger.warning(
-                f"[GroupMgr] 定时解禁失败，{delay}秒后重试: "
+                f"[QQGM] 定时解禁失败，{delay}秒后重试: "
                 f"群{gid} 用户{uid}（第{retry_count}次）"
             )
 
@@ -302,4 +302,4 @@ class SchedulerMixin:
         try:
             self._storage.add_scheduled_unban(group_id, user_id, unban_at, now)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 登记定时解禁失败: {e}")
+            logger.debug(f"[QQGM] 登记定时解禁失败: {e}")

@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.0.3 - 2026-12-02
+
+> 本仓库为自用分支，版本号自 v1.0.0 起独立编号；以下 v2.x 条目为 fork 自上游的历史记录。
+
+### 修正：WebUI 面板所有接口报「未找到该路由」
+
+- 根因：插件目录与 `metadata.yaml` 的 `name` 已改为 `astrbot_plugin_QQGM`，但 `constants.py` 的 `PLUGIN_NAME` 仍是旧的 `astrbot_plugin_group_guardian`。`register_web_api` 注册的路由前缀与宿主回调路径 `/api/v1/plugins/extensions/astrbot_plugin_QQGM/<路由>` 对不上，宿主匹配不到路由，被撤回用户、审核日志、AI 误判复盘、待复盘监听、审计记录等全部接口一律返回「未找到该路由」；
+- 修复：插件名与版本号统一以 `metadata.yaml` 为唯一来源，`constants.py` 在导入时读取该文件；WebUI 路由前缀直接复用 `constants.PLUGIN_NAME`，不再各自解析元数据；
+- 后续改名或升版只需改 `metadata.yaml` 一处。
+
+### 品牌：Group Guardian → QQGM
+
+- WebUI 面板标题、侧栏品牌名与角标改为 QQGM，版本号显示跟随 `/stats` 返回值；
+- 全项目日志前缀 `[GroupMgr]` 统一为 `[QQGM]`；
+- 内部标识符同步更名（`<qqgm_runtime>`、`QQGM_AUDIT_TEXT` 等），日志导出文件名改为 `qqgm_logs_*.csv`；
+- 运行时 SQLite 库名 `group_guardian.db` 改为 `qqgm.db`（当前插件名下的数据目录尚未生成，无历史数据需要迁移）；
+- 文档同步：README、`.sakura/SAKURA.md`、`SECURITY.md`（漏洞上报链接改指本仓库）。
+
+### 版本号统一
+
+- `metadata.yaml` 的 `version` 为唯一来源，同步 `constants.py`、`version.json` 与 Dashboard 兜底显示到 `v1.0.3`；
+- 新增 `tests/test_web_route_prefix.py`，断言 metadata.yaml / constants.py / version.json / WebUI 兜底版本 / 注册路由前缀五处一致，防止再次漂移。
+
+### 验证
+
+- 全量 526 项单元测试通过（新增 9 项插件名与版本号一致性用例）。
+
 ## v2.8.12 - 2026-11-30
 
 ### 新增：入群转人工群内通知与引用回复审核
@@ -1730,7 +1757,7 @@ QQ 官方机器人（`qq_official`）平台的发送者 ID 是十六进制 openi
 #### 词库命中日志增强
 
 - 新增词库命中详细日志，显示具体命中了哪个关键词
-- 格式：`[GroupMgr] 词库命中 [分类]: 关键词='xxx'`
+- 格式：`[QQGM] 词库命中 [分类]: 关键词='xxx'`
 - 方便排查误报和词库问题
 
 ***
@@ -1748,7 +1775,7 @@ QQ 官方机器人（`qq_official`）平台的发送者 ID 是十六进制 openi
 #### 词库命中日志增强
 
 - 新增词库命中详细日志，显示具体命中了哪个关键词
-- 格式：`[GroupMgr] 词库命中 [分类]: 关键词='xxx'`
+- 格式：`[QQGM] 词库命中 [分类]: 关键词='xxx'`
 - 方便排查误报和词库问题
 
 #### 通用关键词长度过滤

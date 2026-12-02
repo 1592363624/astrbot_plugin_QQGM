@@ -55,7 +55,7 @@ class OneBotMixin:
                         self._client = client
                         return client
         except Exception as e:
-            logger.debug(f"[GroupMgr] 从 platform_manager 获取 client 失败: {e}")
+            logger.debug(f"[QQGM] 从 platform_manager 获取 client 失败: {e}")
         return None
 
     @staticmethod
@@ -92,7 +92,7 @@ class OneBotMixin:
             if gid:
                 return str(gid)
         except Exception as _e:
-            logger.debug(f"[GroupMgr] _get_group_id fallback: {_e}")
+            logger.debug(f"[QQGM] _get_group_id fallback: {_e}")
         return ""
 
     def _try_get_sender_id(self, event: AstrMessageEvent) -> str:
@@ -120,7 +120,7 @@ class OneBotMixin:
                 astrbot_admin_ids = [str(x).strip() for x in (ab_config.get('admin_id', []) or []) if str(x).strip()]
             return set(self._get_admin_list()) | set(astrbot_admin_ids)
         except Exception as e:
-            logger.warning(f"[GroupMgr] 读取管理员名单失败: {e}")
+            logger.warning(f"[QQGM] 读取管理员名单失败: {e}")
             return set(self._get_admin_list())
 
     # 权限表查询短缓存。防刷屏对每条消息都要调用 _is_admin，每次判定原本要新开 2~3 个
@@ -151,7 +151,7 @@ class OneBotMixin:
                 lambda: bool(self._storage.is_group_admin_blocked(group_id, user_id)),
             )
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询群权限黑名单失败: {e}")
+            logger.debug(f"[QQGM] 查询群权限黑名单失败: {e}")
             return False
 
     async def _is_admin(self, event: AstrMessageEvent) -> bool:
@@ -160,7 +160,7 @@ class OneBotMixin:
         #   → ③ 群超管 → ④ 群角色授权（白名单内 + F5/legacy 开关）
         user_id = self._try_get_sender_id(event)
         if not user_id:
-            logger.warning(f"[GroupMgr] _is_admin 无法获取user_id from {type(event).__name__}")
+            logger.warning(f"[QQGM] _is_admin 无法获取user_id from {type(event).__name__}")
             return False
 
         group_id = self._get_group_id(event)
@@ -184,7 +184,7 @@ class OneBotMixin:
             ):
                 return True
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询群超管失败: {e}")
+            logger.debug(f"[QQGM] 查询群超管失败: {e}")
 
         # ④ 群角色判定
         role = await self._get_member_role(event, group_id, user_id)
@@ -249,9 +249,9 @@ class OneBotMixin:
                 if ok and isinstance(info, dict):
                     role = info.get('role', '') or ""
                 elif error:
-                    logger.debug(f"[GroupMgr] 获取群成员信息失败: {error}")
+                    logger.debug(f"[QQGM] 获取群成员信息失败: {error}")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 获取群成员信息失败: {e}")
+            logger.debug(f"[QQGM] 获取群成员信息失败: {e}")
         now = time.time()
         if role is None:
             fails = getattr(self, "_member_role_fail", None)
@@ -331,14 +331,14 @@ class OneBotMixin:
             )
             if not ok:
                 if error:
-                    logger.debug(f"[GroupMgr] 获取 bot QQ 失败: {error}")
+                    logger.debug(f"[QQGM] 获取 bot QQ 失败: {error}")
                 return 0
             uin = self._safe_int(info.get("user_id", 0), 0) if isinstance(info, dict) else 0
             if uin:
                 self._bot_uin_cache = uin
             return uin
         except Exception as e:
-            logger.debug(f"[GroupMgr] 获取 bot QQ 失败: {e}")
+            logger.debug(f"[QQGM] 获取 bot QQ 失败: {e}")
             return 0
 
     async def _get_role_by_id(self, client, group_id, user_id) -> str:
@@ -355,9 +355,9 @@ class OneBotMixin:
             if ok and isinstance(info, dict):
                 return info.get("role", "") or ""
             if error:
-                logger.debug(f"[GroupMgr] 查询群成员角色失败({group_id}/{user_id}): {error}")
+                logger.debug(f"[QQGM] 查询群成员角色失败({group_id}/{user_id}): {error}")
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询群成员角色失败({group_id}/{user_id}): {e}")
+            logger.debug(f"[QQGM] 查询群成员角色失败({group_id}/{user_id}): {e}")
         return ""
 
     # 机器人自身群角色缓存（Issue #89）：角色很少变化，确认值缓存 5 分钟；
@@ -380,7 +380,7 @@ class OneBotMixin:
                 if uin:
                     role = await self._get_role_by_id(client, gid, uin)
         except Exception as e:
-            logger.debug(f"[GroupMgr] 查询机器人群角色失败({gid}): {e}")
+            logger.debug(f"[QQGM] 查询机器人群角色失败({gid}): {e}")
             role = ""
         if getattr(self, "_role_epoch", 0) != epoch:
             return role  # 查询期间角色缓存被失效（机器人刚被设/撤管理员），结果可能过时，不写缓存
@@ -454,7 +454,7 @@ class OneBotMixin:
                 warned.clear()
             warned[gid] = now
             logger.warning(
-                f"[GroupMgr] 机器人在群 {gid} 不是管理员/群主，无法撤回或禁言，已跳过该群的自动审核"
+                f"[QQGM] 机器人在群 {gid} 不是管理员/群主，无法撤回或禁言，已跳过该群的自动审核"
                 "（可在配置 moderation_require_bot_admin 中关闭此判断）"
             )
         return False
@@ -744,7 +744,7 @@ class OneBotMixin:
         ok, err = await self._call_group_api(client, "delete_msg", "撤回消息", message_id=mid)
         if not ok:
             # 撤回失败多为业务性原因（超2分钟/无权限），不清 client 缓存
-            logger.warning(f"[GroupMgr] 撤回消息失败: {err}")
+            logger.warning(f"[QQGM] 撤回消息失败: {err}")
         return ok
 
     async def _maybe_recall_on_kick(self, client, gid, user_id) -> int:
@@ -792,7 +792,7 @@ class OneBotMixin:
                 except Exception:
                     pass
         except Exception as e:
-            logger.debug(f"[GroupMgr] 撤回用户近期消息失败({group_id}/{user_id}): {e}")
+            logger.debug(f"[QQGM] 撤回用户近期消息失败({group_id}/{user_id}): {e}")
         return recalled
 
     async def _kick_member(self, event: AiocqhttpMessageEvent) -> bool:
@@ -816,13 +816,13 @@ class OneBotMixin:
             )
             ok, error = self._check_api_result(result, "踢人")
             if not ok:
-                logger.warning(f"[GroupMgr] 踢人失败: {error}")
+                logger.warning(f"[QQGM] 踢人失败: {error}")
                 return False
             return True
         except Exception as e:
             # 业务性失败（无权限等）不清空 client 缓存——_get_client 自带三级回退，
             # 粗暴置 None 会让后续 _fetch_context_messages 等静默丢失上下文（审查 P0-6）
-            logger.warning(f"[GroupMgr] 踢人失败: {e}")
+            logger.warning(f"[QQGM] 踢人失败: {e}")
             return False
 
     async def _mute_member(
@@ -850,11 +850,11 @@ class OneBotMixin:
             )
             ok, error = self._check_api_result(result, "禁言")
             if not ok:
-                logger.warning(f"[GroupMgr] 禁言失败: {error}")
+                logger.warning(f"[QQGM] 禁言失败: {error}")
                 return False
             return True
         except Exception as e:
-            logger.warning(f"[GroupMgr] 禁言失败: {e}")
+            logger.warning(f"[QQGM] 禁言失败: {e}")
             return False
 
     async def _unban_member(self, group_id, user_id, event: AstrMessageEvent = None) -> bool:
@@ -876,7 +876,7 @@ class OneBotMixin:
             ok, error = self._check_api_result(result, "解禁")
             if not ok:
                 logger.warning(
-                    f"[GroupMgr] 解禁失败({group_id}/{user_id}): {error}"
+                    f"[QQGM] 解禁失败({group_id}/{user_id}): {error}"
                 )
                 return False
             # 定时解禁/申诉通过等插件内解禁：协议端不一定为自己的操作推送 lift_ban 通知
@@ -885,5 +885,5 @@ class OneBotMixin:
                 on_unbanned(group_id, user_id)
             return True
         except Exception as e:
-            logger.warning(f"[GroupMgr] 解禁失败({group_id}/{user_id}): {e}")
+            logger.warning(f"[QQGM] 解禁失败({group_id}/{user_id}): {e}")
             return False
