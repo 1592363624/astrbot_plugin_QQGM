@@ -2,7 +2,7 @@
 display_name: QQ智能群管 # 插件的显示名称
 short_desc: AI 智能审核 + 群管工具 + WebUI 面板的 QQ 群守护插件（需 OneBot / aiocqhttp 协议端）
 desc: "集群管功能与AI智能审核于一体的综合群管理插件，可指定审核专用LLM，WebUI管理面板实时监控。" # 插件简短描述
-version: v1.0.4 # 插件版本号。格式：v1.1.1 或者 v1.1
+version: v1.0.5 # 插件版本号。格式：v1.1.1 或者 v1.1
 author: Shell # 作者
 astrbot_version: ">=4.24.2"
 support_platforms: 
@@ -14,3 +14,7 @@ tags:
   - AI审核
   - 防刷屏
   - WebUI
+views:
+  - name: dashboard
+    target: plugin_page
+    title: QQ智能群管
