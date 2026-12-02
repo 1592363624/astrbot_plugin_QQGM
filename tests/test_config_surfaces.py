@@ -180,5 +180,34 @@ class ConfigSurfaceTests(unittest.TestCase):
         self.assertFalse(called - registered)
 
 
+    def test_provider_settings_are_selectable_in_webui(self):
+        # 模型类配置项在插件自带 WebUI 里必须能下拉选择，不能只能手写 provider id
+        for key in (
+            "moderation_llm_provider_id",
+            "ocr_provider_id",
+            "lexicon_learn_provider_id",
+        ):
+            with self.subTest(key=key):
+                self.assertEqual("string", self.schema[key]["type"])
+                self.assertEqual("select_provider", self.schema[key]["_special"])
+
+        # 词库学习页：模型项渲染成 provider 下拉
+        self.assertIn(
+            "var LEARN_PROVIDER_KEYS = { lexicon_learn_provider_id: true };",
+            self.dashboard,
+        )
+        self.assertIn(
+            "renderProviderOptions(String(it.value != null ? it.value : ''), '留空=复用审核模型')",
+            self.dashboard,
+        )
+        # 全部配置页：schema 标了 select_provider 的项同样渲染成下拉
+        self.assertIn("def._special === 'select_provider'", self.dashboard)
+        # provider 列表异步到达后要就地刷新已有下拉的选项
+        self.assertIn("data-provider-select=\"1\"", self.dashboard)
+        self.assertIn("refreshProviderSelects()", self.dashboard)
+        # 下拉用的 provider 列表接口必须已注册
+        self.assertIn('("/providers", self._web_get_providers', self.web_source)
+
+
 if __name__ == "__main__":
     unittest.main()

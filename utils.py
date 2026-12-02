@@ -108,6 +108,39 @@ class UtilitiesMixin:
             logger.exception("save_config failed")
             return False
 
+    # 已下线功能遗留的全局配置键。功能移除后这些键不再出现在 schema 中，
+    # 但仍会留在用户的配置文件里；若同名功能将来被重新引入，残留的
+    # 「已启用 + 已完成风险确认」状态会被静默恢复，高风险自动撤回直接生效。
+    # 因此插件加载时主动清除并落盘。
+    _REMOVED_CONFIG_KEYS = (
+        "ai_relay_mode_enabled",
+        "ai_relay_zero_guard_enabled",
+        "ai_relay_ack_recall",
+        "ai_relay_ack_false_positive",
+        "ai_relay_risk_ack",
+    )
+
+    def _purge_removed_config_keys(self) -> int:
+        # 从持久化配置中清除已下线功能的残留键，返回清除项数。
+        # 清除失败不阻断启动：残留键已无任何读取方，仅是历史数据。
+        removed = 0
+        for key in self._REMOVED_CONFIG_KEYS:
+            try:
+                if key not in self.config:
+                    continue
+                self.config.pop(key, None)
+                removed += 1
+            except Exception:
+                continue
+        if removed:
+            if self._save_config_safe():
+                logger.info(f"[QQGM] 已清除已下线功能的配置残留 {removed} 项")
+            else:
+                logger.warning(
+                    f"[QQGM] 已下线功能的配置残留（{removed} 项）未能持久化清除"
+                )
+        return removed
+
     # 单群管理类名单的统一映射：DB list_type -> (config key, 内存 list 属性, 内存 set 属性)
     # v2.4.0 起这些名单以 SQLite(managed_lists) 为准，config 旧值仅作首次迁移与回退兜底。
     _MANAGED_LIST_MAP = {

@@ -44,6 +44,9 @@ class Main(ModerationMixin, ModerationReviewMixin, AntiFloodMixin, AppealMixin, 
         self._data_dir = StarTools.get_data_dir()
         self._storage = SQLiteStorage(self._data_dir, self._get_plugin_dir())
         self._storage.initialize()
+        # 清除已下线功能（AI 中转特殊版·高风险数字检测）残留的全局配置项，
+        # 避免将来同名功能被重新引入时静默继承旧的「已启用 + 已确认」状态。
+        self._purge_removed_config_keys()
         # 多群独立配置缓存：{group_id: {key: value(str)}}，按群懒加载，WebUI 改配置后失效
         self._group_cfg_cache = {}
         # bot 自身 QQ 号缓存（用于群管操作前置权限检测）

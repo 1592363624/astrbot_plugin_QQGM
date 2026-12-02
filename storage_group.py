@@ -56,6 +56,24 @@ class GroupStorageMixin:
             ).fetchall()
         return [row["group_id"] for row in rows]
 
+    def purge_group_config_keys(self, keys) -> int:
+        """删除指定配置键的全部群级覆盖行，返回删除条数。
+
+        功能下线后用于清理历史残留：这些键已不在 schema 中，覆盖行虽不再生效，
+        但会让「已配置群数量 / 覆盖条数」虚高，也会误导后续维护者以为功能仍在。
+        """
+        key_list = [str(k) for k in (keys or []) if str(k)]
+        if not key_list:
+            return 0
+        placeholders = ",".join("?" for _ in key_list)
+        with self._connect() as conn:
+            cursor = conn.execute(
+                f"DELETE FROM group_configs WHERE key IN ({placeholders})",
+                tuple(key_list),
+            )
+            conn.commit()
+        return int(cursor.rowcount or 0)
+
     def add_card_change_log(
         self,
         kind: str,

@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.0.4 - 2026-12-02
+
+> 本仓库为自用分支，版本号自 v1.0.0 起独立编号；以下 v2.x 条目为 fork 自上游的历史记录。
+
+### 移除：AI 中转特殊版 · 高风险数字检测
+
+该功能（命中 `0.` 或特定前导零数字即直接撤回、不经 LLM 复核、误撤回无法自动恢复）整体下线，不再有代码路径、配置项或界面入口：
+
+- 删除共享模块 `ai_relay.py`（数字正则、风险确认判定、运行时门控）与审核链路中的调用点：`moderation.py` 不再在 OCR/LLM 之前短路撤回，`_ai_relay_zero_guard_active` / `_execute_ai_relay_penalty` 一并移除；
+- 删除 WebUI 的「AI 特殊版（高风险）」设置分区、三步风险确认弹窗与「群配置」中按群启用的二次确认拦截；
+- `_conf_schema.json` 移除 `ai_relay_mode_enabled`、`ai_relay_zero_guard_enabled`、`ai_relay_ack_recall`、`ai_relay_ack_false_positive`、`ai_relay_risk_ack` 五个配置项；`web.py` 移除对应的全局配置门禁、群覆盖门禁与确认撤销逻辑；
+- 删除专属测试 `tests/test_ai_relay_config.py`、`tests/test_ai_relay_detection.py`。
+
+### 存量数据清理
+
+- 插件加载时清除用户配置文件中残留的五个 `ai_relay_*` 键并落盘，避免将来同名功能被重新引入时静默继承旧的「已启用 + 已完成风险确认」状态而自动生效；
+- 插件初始化时删除 `group_configs` 表中同名的群级覆盖残留行，避免「已配置群 / 覆盖条数」虚高；
+- 两项清理均为幂等操作，清理失败不阻断插件启动（残留键已无任何读取方）。
+
+### WebUI：模型选择改成下拉，不用手写 provider id
+
+- 「词库学习」页的 `lexicon_learn_provider_id`（上下文学习使用的模型）此前只能手写填写，现改为调用已有的 `/providers` 接口渲染成下拉；「设置 → 全部配置」中 schema 标记 `_special: select_provider` 的项同样渲染为下拉；
+- 下拉选项标签统一为「模型名 · provider id」，多个 Provider 用同一模型时也能分辨；已保存的 id 不在当前列表时保留「当前已保存：xxx」选项，不会因模型被删而丢配置；
+- Provider 列表是异步加载的，列表到达后就地刷新已有下拉的选项并保留当前选中值；列表加载失败时降级为仅显示已保存值，不影响原有配置；
+- 「审核模型」「OCR 视觉模型」两个既有下拉同步受益于标签补 id。
+
+### 验证
+
+- 全量单元测试通过（492 项 + 67 项子测试），其中新增 `tests/test_ai_relay_removed.py` 8 项用例锁定「功能已下线」：模块文件已删除、schema 无残留配置项、源码与 WebUI 无引用、存量配置与群级覆盖清理确实生效且不误删其它项；
+- `metadata.yaml` / `constants.py` / `version.json` / WebUI 兜底版本四处版本号一致性用例通过；
+- `tests/test_config_surfaces.py` 新增用例锁定「模型类配置项在自带 WebUI 里必须是下拉而不是手填」；
+- `python -m compileall` 全部通过，Dashboard 三段内联脚本语法校验通过。
+
 ## v1.0.3 - 2026-12-02
 
 > 本仓库为自用分支，版本号自 v1.0.0 起独立编号；以下 v2.x 条目为 fork 自上游的历史记录。

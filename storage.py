@@ -20,6 +20,17 @@ except ImportError:  # 允许直接运行 storage.py 的离线迁移/测试脚�
     from storage_group import GroupStorageMixin
 
 
+# 已下线功能遗留的群级配置键。功能移除后这些键不再出现在 schema 中，
+# 覆盖行不会再生效，但会虚高「覆盖条数」统计，故在初始化时一并清理。
+REMOVED_GROUP_CONFIG_KEYS = (
+    "ai_relay_mode_enabled",
+    "ai_relay_zero_guard_enabled",
+    "ai_relay_ack_recall",
+    "ai_relay_ack_false_positive",
+    "ai_relay_risk_ack",
+)
+
+
 class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
     # 持久化层统一使用 SQLite。_connect() 是 contextmanager，进入时创建连接并开启 WAL，退出时自动关闭。
     # 审核日志按 message_id + group_id + user_id + time 组合键去重。
@@ -50,6 +61,13 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         except Exception as e:
             # 词库扩展失败不应阻止插件启动；原有 seed 规则仍可继续工作。
             logger.warning(f"[QQGM] 应用辱骂词库扩展失败: {e}")
+        # 清理已下线功能残留的群级覆盖行。失败不阻断启动：残留行本就不再生效。
+        try:
+            purged = self.purge_group_config_keys(REMOVED_GROUP_CONFIG_KEYS)
+            if purged:
+                logger.info(f"[QQGM] 已清理已下线功能的群级配置残留 {purged} 条")
+        except Exception as e:
+            logger.warning(f"[QQGM] 清理群级配置残留失败: {e}")
 
     def db_mtime(self) -> float:
         try:
