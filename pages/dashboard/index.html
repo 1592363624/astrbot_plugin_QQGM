@@ -198,6 +198,28 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
 .toggle .slider::before{content:"";position:absolute;width:14px;height:14px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .toggle input:checked+.slider{background:var(--primary)}
 .toggle input:checked+.slider::before{transform:translateX(16px)}
+.settings-toolbar{padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.settings-search-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.settings-search-field{position:relative;display:flex;align-items:center;flex:1 1 260px;max-width:480px}
+.settings-search-icon{position:absolute;left:10px;width:15px;height:15px;fill:var(--text-muted);pointer-events:none}
+.settings-search-input{width:100%;border:1px solid var(--border);border-radius:var(--radius);padding:7px 32px;font-size:13px;line-height:1.4;outline:none;background:var(--surface);color:var(--text-primary);transition:border-color .15s,box-shadow .15s}
+.settings-search-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-light)}
+.settings-search-input::placeholder{color:var(--text-muted)}
+.settings-search-clear{position:absolute;right:7px;width:18px;height:18px;border:none;border-radius:50%;background:var(--info-light);color:var(--text-secondary);cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+.settings-search-clear:hover{background:var(--border);color:var(--text-primary)}
+.settings-search-meta{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:18px}
+.settings-search-meta b{color:var(--primary);font-weight:600}
+.settings-search-kbd{font-size:10px;padding:1px 6px;border:1px solid var(--border);border-radius:4px;color:var(--text-muted);background:var(--info-light)}
+.settings-tabs{display:flex;gap:8px;flex-wrap:wrap;transition:opacity .15s}
+.settings-tabs.is-muted{opacity:.45}
+.settings-cat-chip{display:none;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:500;line-height:1.6;background:var(--primary-light);color:var(--primary);white-space:nowrap;vertical-align:1px}
+.settings-cat-chip.is-visible{display:inline-block}
+.settings-search-hide{display:none!important}
+.settings-search-empty{display:none;background:var(--surface);border:1px dashed var(--border);border-radius:var(--radius-lg);padding:40px 20px;text-align:center;margin-bottom:16px}
+.settings-search-empty.is-visible{display:block}
+.settings-search-empty svg{width:34px;height:34px;fill:var(--text-muted);opacity:.45;margin-bottom:10px}
+.settings-search-empty-title{font-size:14px;font-weight:600;color:var(--text-primary);margin-bottom:6px}
+.settings-search-empty-desc{font-size:12px;color:var(--text-muted);line-height:1.7;margin-bottom:16px;word-break:break-all}
 .list-manage{padding:16px}
 .list-section{margin-bottom:20px}
 .list-section:last-child{margin-bottom:0}
@@ -348,6 +370,9 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
   .member-title{display:none}
   .settings-list{padding:4px 12px}
   .setting-item{padding:8px 0}
+  .settings-toolbar{padding:10px 12px}
+  .settings-search-field{max-width:none;flex:1 1 100%}
+  .settings-search-meta{min-height:0}
   .setting-label{font-size:12px}
   .setting-desc{font-size:10px}
   .list-manage{padding:12px}
@@ -806,9 +831,23 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
       <div class="tab-panel" id="tab-settings">
         <div class="page-header"><h1>设置</h1><button class="btn btn-primary btn-sm" id="btnSaveSettings">保存更改</button></div>
         <div class="card" style="margin-bottom:12px">
-          <div class="settings-list" style="padding:12px 16px">
-            <div id="settingsSectionTabs" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+          <div class="settings-toolbar">
+            <div class="settings-search-row">
+              <div class="settings-search-field">
+                <svg class="settings-search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+                <input type="text" id="settingsSearchInput" class="settings-search-input" placeholder="搜索设置项：名称 / 说明 / 配置键，如 禁言、OCR、白名单" title="双击可清空搜索" aria-label="搜索设置项" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+                <button type="button" class="settings-search-clear" id="settingsSearchClear" title="清空搜索" style="display:none">&times;</button>
+              </div>
+              <div class="settings-search-meta" id="settingsSearchMeta" role="status" aria-live="polite"></div>
+            </div>
+            <div class="settings-tabs" id="settingsSectionTabs"></div>
           </div>
+        </div>
+        <div class="settings-search-empty" id="settingsSearchEmpty">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+          <div class="settings-search-empty-title">没有找到匹配的设置项</div>
+          <div class="settings-search-empty-desc" id="settingsSearchEmptyDesc"></div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnClearSettingsSearch">清空搜索</button>
         </div>
         <div class="lin-disclaimer-card" id="disclaimerCard">
           <div class="lin-disclaimer-header">
@@ -2763,6 +2802,7 @@ async function loadSettings() {
   if (!isCurrentLoad('settings', epoch)) return;
   renderSettingsSectionTabs();
   applySettingsSection();
+  applySettingsSearch(SETTINGS_QUERY);
   loadMigrationStatus(false);
 }
 
@@ -2786,6 +2826,7 @@ function renderSettingsSectionTabs() {
   }).join('');
   $$('[data-settings-tab]', tabs).forEach(function(btn) {
     btn.addEventListener('click', function() {
+      if (SETTINGS_QUERY) clearSettingsSearch();
       SETTINGS_SECTION = btn.getAttribute('data-settings-tab') || 'core';
       renderSettingsSectionTabs();
       applySettingsSection();
@@ -2798,6 +2839,211 @@ function applySettingsSection() {
   $$('[data-settings-section]').forEach(function(card) {
     var sec = card.getAttribute('data-settings-section') || '';
     card.style.display = (showAll || sec === SETTINGS_SECTION) ? '' : 'none';
+  });
+}
+
+/* ===== 设置项检索 ===== */
+var SETTINGS_QUERY = '';
+var SETTINGS_SEARCH_TIMER = null;
+
+var SETTINGS_SECTION_LABELS = {
+  core: '核心设置',
+  audit: '审核设置',
+  ocr: 'OCR识图设置',
+  lexicon: '词库设置',
+  feature: '功能开关',
+  list: '名单管理',
+  advanced: '高级设置',
+  schema: '全量配置'
+};
+
+// 条目可检索文本：标签 + 说明 + 配置键 + 输入框占位符
+function settingsSearchText(el) {
+  var parts = [el.textContent || ''];
+  $$('input,textarea,select', el).forEach(function(ctl) {
+    if (ctl.placeholder) parts.push(ctl.placeholder);
+    var k = ctl.getAttribute('data-key') || ctl.getAttribute('data-all-key');
+    if (k) parts.push(k);
+  });
+  return String(parts.join(' ')).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+// 条目所属分类：取所在卡片的标题，兜底用分类键映射
+function settingsBlockCategory(el) {
+  var card = el.closest ? el.closest('[data-settings-section]') : null;
+  if (!card) return '设置';
+  var key = card.getAttribute('data-settings-section') || '';
+  var h2 = card.querySelector('.card-header h2');
+  var label = (h2 && h2.textContent || '').trim();
+  return label || SETTINGS_SECTION_LABELS[key] || '设置';
+}
+
+// 可检索条目：设置行 + 名单分区
+function collectSettingsBlocks() {
+  var root = $('#tab-settings');
+  var out = [];
+  if (!root) return out;
+  $$('.setting-item', root).forEach(function(el) {
+    out.push({ el: el, labelEl: el.querySelector('.setting-label') });
+  });
+  $$('#settingsLists .list-section', root).forEach(function(el) {
+    out.push({ el: el, labelEl: el.querySelector('h3') });
+  });
+  return out;
+}
+
+function ensureSettingsCatChip(el, label, labelEl) {
+  var host = labelEl || el.querySelector('.setting-label') || el.querySelector('h3');
+  if (!host) return null;
+  var chip = host.querySelector('.settings-cat-chip');
+  if (!chip) {
+    chip = document.createElement('span');
+    chip.className = 'settings-cat-chip';
+    host.appendChild(chip);
+  }
+  chip.textContent = label;
+  return chip;
+}
+
+function clearSettingsSearchVisuals() {
+  var root = $('#tab-settings');
+  if (!root) return;
+  $$('.settings-search-hide', root).forEach(function(el) { el.classList.remove('settings-search-hide'); });
+  $$('.settings-cat-chip', root).forEach(function(el) { el.classList.remove('is-visible'); });
+  var empty = $('#settingsSearchEmpty');
+  if (empty) empty.classList.remove('is-visible');
+}
+
+function applySettingsSearch(raw) {
+  var root = $('#tab-settings');
+  if (!root) return;
+  var q = String(raw == null ? '' : raw).toLowerCase().replace(/\s+/g, ' ').trim();
+  SETTINGS_QUERY = q;
+
+  var clearBtn = $('#settingsSearchClear');
+  if (clearBtn) clearBtn.style.display = q ? 'flex' : 'none';
+  var meta = $('#settingsSearchMeta');
+  var empty = $('#settingsSearchEmpty');
+  var tabs = $('#settingsSectionTabs');
+
+  // 清空：恢复分区视图与完整列表
+  if (!q) {
+    clearSettingsSearchVisuals();
+    if (meta) meta.innerHTML = '';
+    if (tabs) tabs.classList.remove('is-muted');
+    applySettingsSection();
+    return;
+  }
+
+  var tokens = q.split(' ').filter(Boolean);
+  var blocks = collectSettingsBlocks();
+  if (!blocks.length) {
+    // 设置项尚未渲染完成，避免误报“无匹配”
+    if (meta) meta.textContent = '设置项加载中…';
+    if (empty) empty.classList.remove('is-visible');
+    return;
+  }
+  var cards = $$('[data-settings-section]', root);
+  cards.forEach(function(card) {
+    card.style.display = '';
+    card.classList.add('settings-search-hide');
+  });
+  var disclaimer = $('#disclaimerCard');
+  if (disclaimer) disclaimer.classList.add('settings-search-hide');
+  if (tabs) tabs.classList.add('is-muted');
+
+  // 搜索时隐藏卡片内的分组小标题、分割线、卡片自带的局部搜索框
+  $$('.settings-list', root).forEach(function(list) {
+    [].forEach.call(list.children, function(child) {
+      if (child.classList.contains('setting-item')) return;
+      child.classList.add('settings-search-hide');
+    });
+  });
+
+  var total = 0;
+  var cats = {};
+  blocks.forEach(function(b) {
+    if (!b.el.__searchText) b.el.__searchText = settingsSearchText(b.el);
+    var text = b.el.__searchText;
+    var hit = true;
+    for (var i = 0; i < tokens.length; i++) {
+      if (text.indexOf(tokens[i]) < 0) { hit = false; break; }
+    }
+    if (!hit) { b.el.classList.add('settings-search-hide'); return; }
+    b.el.classList.remove('settings-search-hide');
+    var card = b.el.closest('[data-settings-section]');
+    if (card) card.classList.remove('settings-search-hide');
+    total++;
+    var cat = settingsBlockCategory(b.el);
+    cats[cat] = true;
+    var chip = ensureSettingsCatChip(b.el, cat, b.labelEl);
+    if (chip) chip.classList.add('is-visible');
+  });
+
+  var catCount = Object.keys(cats).length;
+  if (empty) {
+    if (total) {
+      empty.classList.remove('is-visible');
+    } else {
+      var desc = $('#settingsSearchEmptyDesc');
+      if (desc) desc.textContent = '没有与「' + q + '」相关的设置项，试试更短的关键词、功能名或英文配置键。';
+      empty.classList.add('is-visible');
+    }
+  }
+  if (meta) {
+    meta.innerHTML = total
+      ? '匹配 <b>' + total + '</b> 项 · 覆盖 <b>' + catCount + '</b> 个分类<span class="settings-search-kbd">Esc 清空</span>'
+      : '';
+  }
+}
+
+function clearSettingsSearch(keepFocus) {
+  if (SETTINGS_SEARCH_TIMER) { clearTimeout(SETTINGS_SEARCH_TIMER); SETTINGS_SEARCH_TIMER = null; }
+  var input = $('#settingsSearchInput');
+  if (input) {
+    input.value = '';
+    if (keepFocus) input.focus();
+  }
+  applySettingsSearch('');
+}
+
+function initSettingsSearch() {
+  var input = $('#settingsSearchInput');
+  if (!input) return;
+  input.addEventListener('input', function() {
+    if (SETTINGS_SEARCH_TIMER) clearTimeout(SETTINGS_SEARCH_TIMER);
+    SETTINGS_SEARCH_TIMER = setTimeout(function() {
+      SETTINGS_SEARCH_TIMER = null;
+      applySettingsSearch(input.value);
+    }, 120);
+  });
+  input.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); clearSettingsSearch(true); return; }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (SETTINGS_SEARCH_TIMER) { clearTimeout(SETTINGS_SEARCH_TIMER); SETTINGS_SEARCH_TIMER = null; }
+      applySettingsSearch(input.value);
+    }
+  });
+  // 双击搜索框（含图标/清除按钮区域）直接清空
+  var field = input.parentNode;
+  if (field) {
+    field.addEventListener('dblclick', function(ev) {
+      ev.preventDefault();
+      clearSettingsSearch(true);
+    });
+  }
+  var clearBtn = $('#settingsSearchClear');
+  if (clearBtn) clearBtn.addEventListener('click', function() { clearSettingsSearch(true); });
+  var emptyBtn = $('#btnClearSettingsSearch');
+  if (emptyBtn) emptyBtn.addEventListener('click', function() { clearSettingsSearch(true); });
+  document.addEventListener('keydown', function(ev) {
+    if (!(ev.ctrlKey || ev.metaKey) || (ev.key !== 'k' && ev.key !== 'K')) return;
+    var panel = $('#tab-settings');
+    if (!panel || !panel.classList.contains('active')) return;
+    ev.preventDefault();
+    input.focus();
+    input.select();
   });
 }
 
@@ -3581,7 +3827,7 @@ function renderExtraSettings() {
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">夜间最近1分钟上限</div><div class="setting-desc">夜间最近 60 秒内超过该数触发；设 0 关闭本档</div></div><input type="number" class="input-sm" id="inputFloodNightMin" value="' + (CONFIG.anti_flood_night_rate_per_minute != null ? CONFIG.anti_flood_night_rate_per_minute : 10) + '" min="0" max="999" style="width:80px" /></div>' +
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">夜间最近1小时上限</div><div class="setting-desc">夜间最近 3600 秒内超过该数触发，不按当天累计</div></div><input type="number" class="input-sm" id="inputFloodNightHour" value="' + (CONFIG.anti_flood_night_rate_per_hour != null ? CONFIG.anti_flood_night_rate_per_hour : 30) + '" min="0" max="9999" style="width:80px" /></div>' +
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">禁言时长（秒）</div><div class="setting-desc">设 0 仅撤回不禁言</div></div><input type="number" class="input-sm" id="inputFloodMute" value="' + (CONFIG.anti_flood_mute_duration != null ? CONFIG.anti_flood_mute_duration : 300) + '" min="0" max="2592000" style="width:100px" /></div>' +
-    '<div class="setting-item"><div class="setting-info"><div class="setting-label">撤回阈值（条数）</div><div class="setting-desc">超限达此数才撤回消息</div></div><input type="number" class="input-sm" id="inputFloodRecallThreshold" value="' + (CONFIG.anti_flood_recall_threshold != null ? CONFIG.anti_flood_recall_threshold : 20) + '" min="1" max="9999" style="width:80px" /></div>' +
+    '<div class="setting-item"><div class="setting-info"><div class="setting-label">撤回阈值（条数）</div><div class="setting-desc">刷屏条数达此值才批量撤回；长文本触发的超长消息不受此限制，直接撤回</div></div><input type="number" class="input-sm" id="inputFloodRecallThreshold" value="' + (CONFIG.anti_flood_recall_threshold != null ? CONFIG.anti_flood_recall_threshold : 20) + '" min="1" max="9999" style="width:80px" /></div>' +
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">重复消息窗口（秒）</div><div class="setting-desc">最近 N 秒内统计同一内容，默认120，最大3600；不是当天累计</div></div><input type="number" class="input-sm" id="inputRepeatWindow" value="' + (CONFIG.repeat_detect_window_seconds != null ? CONFIG.repeat_detect_window_seconds : 120) + '" min="0" max="3600" style="width:100px" /></div>' +
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">重复消息触发次数</div><div class="setting-desc">同一内容达到该次数触发，默认第3次；中间夹其他消息也计数</div></div><input type="number" class="input-sm" id="inputRepeatCount" value="' + (CONFIG.repeat_detect_count != null ? CONFIG.repeat_detect_count : 3) + '" min="2" max="50" style="width:80px" /></div>' +
     '<div class="setting-item"><div class="setting-info"><div class="setting-label">长文本阈值（字符）</div><div class="setting-desc">设 0 关闭长文本检测</div></div><input type="number" class="input-sm" id="inputLongTextThreshold" value="' + (CONFIG.long_text_threshold != null ? CONFIG.long_text_threshold : 500) + '" min="0" max="100000" style="width:100px" /></div>';
@@ -4162,6 +4408,7 @@ function renderGroupCfgItems(items) {
 
 async function init() {
   initTabs();
+  initSettingsSearch();
   if (!REBUILD_STATUS_TIMER) {
     REBUILD_STATUS_TIMER = setInterval(function() {
       var active = $('#tab-rules');

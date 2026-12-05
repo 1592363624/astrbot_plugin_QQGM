@@ -479,33 +479,39 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 else:
                     self._clear_anti_flood_penalty(group_id, user_id)
             flood_total = flood_info.get("total_msgs", flood_info.get("count", 0))
+            flood_unit = flood_info.get("unit") or "条"
+            # 长文本等"单条消息即违规"的触发方式消息数天然小于阈值，
+            # 由检测侧标记 always_recall，跳过条数门槛直接撤回该条消息。
+            must_recall = bool(flood_info.get("always_recall"))
             recall_ids = [
                 self._anti_flood_recallable_message_id(fid)
                 for fid in (flood_info.get("msg_ids") or [])
             ]
             recall_ids = [fid for fid in recall_ids if fid]
-            if recall_enabled and flood_total >= recall_threshold and recall_ids:
+            recalled_count = 0
+            if recall_enabled and (must_recall or flood_total >= recall_threshold) and recall_ids:
                 for fid in recall_ids:
                     try:
-                        await self._recall_msg(event, fid)
+                        if await self._recall_msg(event, fid):
+                            recalled_count += 1
                     except Exception:
                         pass
             if mute_dur > 0 and mute_succeeded:
                 notice = (
                     f"[群管] {user_name}({user_id}) 刷屏被禁言 {mute_dur} 秒"
-                    f"（{flood_info['rate']} {flood_info['count']} 条/上限 {flood_info['limit']} 条）"
+                    f"（{flood_info['rate']} {flood_info['count']} {flood_unit}/上限 {flood_info['limit']} {flood_unit}）"
                 )
                 action = "禁言"
             else:
                 notice = (
                     f"[群管] {user_name}({user_id}) 触发刷屏处理"
-                    f"（{flood_info['rate']} {flood_info['count']} 条/上限 {flood_info['limit']} 条）"
+                    f"（{flood_info['rate']} {flood_info['count']} {flood_unit}/上限 {flood_info['limit']} {flood_unit}）"
                 )
                 action = "刷屏处理" if mute_dur <= 0 else "禁言失败"
-            if recall_enabled and flood_total >= recall_threshold:
-                notice += "，消息已撤回"
+            if recalled_count > 0:
+                notice += f"，已撤回 {recalled_count} 条消息"
             self._log_moderation(group_id, user_id, user_name,
-                                 f"[刷屏] {flood_info['rate']} {flood_info['count']}条/上限{flood_info['limit']}条",
+                                 f"[刷屏] {flood_info['rate']} {flood_info['count']}{flood_unit}/上限{flood_info['limit']}{flood_unit}",
                                  action, notice, [])
             # F2：开启申诉模式时登记申诉并群内 @ 当事人（失败不影响处罚）
             if self._cfg("appeal_enabled", False, group_id=group_id):

@@ -315,10 +315,12 @@ class AntiFloodMixin:
             (False, None) —— 未触发任何阈值。
             (True, dict)  —— 已触发，dict 包含
                 ``rate``       该时间窗口的名称（"每秒"/"每分钟"/"每小时"，夜间会加前缀）
-                ``count``      窗口内的消息数
+                ``count``      窗口内的消息数（长文本触发时为字符数）
                 ``limit``      配置的阈值
                 ``total_msgs`` 队列中的总消息数
                 ``msg_ids``    窗口内的消息 ID 列表
+                ``unit``       可选，``count``/``limit`` 的单位，缺省为"条"
+                ``always_recall`` 可选，为 True 时不受"撤回阈值"条数限制直接撤回
         """
         data = self._anti_flood_data
         if group_id not in data or user_id not in data[group_id]:
@@ -346,7 +348,7 @@ class AntiFloodMixin:
         long_text_enabled = self._cfg("long_text_detect_enabled", True, group_id=group_id)
         long_text_threshold = self._cfg_int("long_text_threshold", 500, group_id=group_id)
 
-        _, _, current_text, current_len = self._unpack_entry(dq[-1])
+        _, current_mid, current_text, current_len = self._unpack_entry(dq[-1])
         current_repeat_key = self._repeat_message_key(current_text)
         repeat_count = 0
         repeat_ids: List[str] = []
@@ -382,12 +384,17 @@ class AntiFloodMixin:
             return True, {"rate": self._rate_label("每小时", night), "count": hour_count, "limit": hour_limit,
                           "total_msgs": total_msgs, "msg_ids": hour_ids}
         if long_text_enabled and long_text_threshold > 0 and current_len > long_text_threshold:
+            # 长文本由单条消息触发，用户消息总数天然小于"撤回阈值"，
+            # 若沿用条数阈值会导致超长广告永远只禁言不撤回。
+            # 这里标记 always_recall，让调用方直接撤回触发违规的那一条消息。
             return True, {
                 "rate": "长文本",
+                "unit": "字",
                 "count": current_len,
                 "limit": long_text_threshold,
                 "total_msgs": total_msgs,
-                "msg_ids": sec_ids[:1] or min_ids[:1] or hour_ids[:1],
+                "msg_ids": [current_mid] if current_mid else [],
+                "always_recall": True,
             }
         if repeat_enabled and repeat_count_limit > 1 and repeat_count >= repeat_count_limit:
             return True, {

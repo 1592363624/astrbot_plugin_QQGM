@@ -652,6 +652,22 @@ class Main(ModerationMixin, ModerationReviewMixin, AntiFloodMixin, AppealMixin, 
     @filter.event_message_type(filter.EventMessageType.ALL)
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
     async def _on_group_request(self, event: AiocqhttpMessageEvent):
+        # 诊断：只要协议端上报了 OneBot request 事件就留痕，用于区分
+        # 「协议端/权限没上报」与「事件到达但被过滤条件拦下」两种情况。
+        try:
+            _raw = self._get_raw_event(event)
+            if isinstance(_raw, dict) and _raw.get("post_type") == "request":
+                logger.info(
+                    f"[QQGM][入群诊断] 收到 OneBot request 事件: "
+                    f"request_type={_raw.get('request_type')} "
+                    f"sub_type={_raw.get('sub_type')} "
+                    f"group_id={_raw.get('group_id')} "
+                    f"user_id={_raw.get('user_id')} "
+                    f"flag={_raw.get('flag')} "
+                    f"comment={str(_raw.get('comment', ''))[:60]}"
+                )
+        except Exception:
+            pass
         if not self._is_group_request_event(event):
             return
         try:
