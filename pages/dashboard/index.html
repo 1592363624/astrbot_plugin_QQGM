@@ -686,9 +686,9 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
         <div class="card">
           <div class="card-header"><h2>新增 / 编辑规则</h2></div>
           <div class="settings-list" style="padding:14px 16px">
-            <p class="rules-subtle" style="margin-bottom:10px">按群配置加群申请的自动处理规则。群号填 <code>default</code> 表示对所有未单独配置的群生效。需在「设置 → 功能开关」开启入群自动审核。</p>
+            <p class="rules-subtle" style="margin-bottom:10px">按群配置加群申请的自动处理规则。选择 <code>default</code> 表示对所有未单独配置的群生效。需在「设置 → 功能开关」开启入群自动审核。</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-              <label style="font-size:12px;color:var(--text-secondary)">群号<br><input class="input-sm" id="jrGroup" placeholder="default 或 群号" /></label>
+              <label style="font-size:12px;color:var(--text-secondary)">群号<br><select class="input-sm" id="jrGroup" style="width:240px"><option value="default">default（全局默认）</option></select></label>
               <label style="font-size:12px;color:var(--text-secondary)">默认动作<br>
                 <select class="input-sm" id="jrAction"><option value="manual">转人工</option><option value="accept">自动通过</option><option value="reject">自动拒绝</option></select></label>
               <label style="font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px">启用
@@ -4071,12 +4071,65 @@ async function loadFlood() {
 
 /* ============ v2.4.0 新增：入群审核 / 权限管理 / 申诉解禁 ============ */
 // 入群审核规则
+function renderJoinGroupOptions(groups, rules) {
+  var sel = $('#jrGroup');
+  if (!sel) return;
+  var selected = sel.value || 'default';
+  var options = [];
+  var seen = Object.create(null);
+  function addOption(gid, label) {
+    gid = String(gid === null || gid === undefined ? '' : gid).trim();
+    if (!gid || seen[gid]) return;
+    seen[gid] = true;
+    options.push({ value: gid, label: label });
+  }
+  addOption('default', 'default（全局默认）');
+  (groups || []).forEach(function(g) {
+    var gid = g && g.group_id;
+    if (!gid) return;
+    gid = String(gid).trim();
+    var name = String((g && g.group_name) || '').trim();
+    addOption(gid, (name || '未命名群') + '（' + gid + '）');
+  });
+  (rules || []).forEach(function(r) {
+    var gid = r && r.group_id;
+    if (!gid || String(gid).trim() === 'default') return;
+    gid = String(gid).trim();
+    addOption(gid, '群 ' + gid + '（现有规则）');
+  });
+  sel.innerHTML = options.map(function(o) {
+    return '<option value="' + escAttr(o.value) + '">' + esc(o.label) + '</option>';
+  }).join('');
+  sel.value = seen[selected] ? selected : 'default';
+}
+
+function setJoinGroupSelection(gid) {
+  var sel = $('#jrGroup');
+  if (!sel) return;
+  gid = String(gid === null || gid === undefined ? '' : gid).trim();
+  if (!gid) return;
+  var found = false;
+  $$('option', sel).forEach(function(opt) {
+    if (opt.value === gid) found = true;
+  });
+  if (!found) {
+    var opt = document.createElement('option');
+    opt.value = gid;
+    opt.textContent = '群 ' + gid + '（现有规则）';
+    sel.appendChild(opt);
+  }
+  sel.value = gid;
+}
+
 async function loadJoinRules() {
   var epoch = beginLoad('join-rules');
   var box = $('#joinRuleList');
   box.innerHTML = '<p class="empty">加载中...</p>';
-  var list = arrayPayload(await safeGet('join_rules'), '入群规则');
+  var results = await Promise.all([safeGet('join_rules'), safeGet('groups')]);
   if (!isCurrentLoad('join-rules', epoch)) return;
+  var list = arrayPayload(results[0], '入群规则');
+  var groupPayload = arrayPayload(results[1], '群列表');
+  renderJoinGroupOptions(Array.isArray(groupPayload) ? groupPayload : [], Array.isArray(list) ? list : []);
   if (isApiError(list)) { box.innerHTML = '<p class="empty">' + esc(list.message) + '</p>'; return; }
   if (!list.length) { box.innerHTML = '<p class="empty">暂无规则</p>'; return; }
   box.innerHTML = list.map(function(r) {
@@ -4095,7 +4148,8 @@ async function loadJoinRules() {
   $$('[data-jredit]', box).forEach(function(b) {
     b.addEventListener('click', function() {
       var r = JSON.parse(b.dataset.jredit);
-      $('#jrGroup').value = r.group_id; $('#jrAction').value = r.default_action;
+      setJoinGroupSelection(r.group_id);
+      $('#jrAction').value = r.default_action;
       $('#jrEnabled').checked = r.enabled;
       $('#jrAccept').value = (r.accept_keywords || []).join('\n');
       $('#jrReject').value = (r.reject_keywords || []).join('\n');
