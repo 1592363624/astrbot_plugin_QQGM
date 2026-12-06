@@ -477,6 +477,9 @@ class MembershipMixin:
                     "join_reject_reason", "", group_id=None
                 ),
                 "enabled": True,
+                "min_qq_level": self._cfg_int(
+                    "join_min_qq_level", 0, group_id=None
+                ),
             }
         else:
             resolved = dict(rule)
@@ -488,10 +491,13 @@ class MembershipMixin:
         if callable(get_override):
             action_override = get_override(group_id, "join_default_action")
             reason_override = get_override(group_id, "join_reject_reason")
+            level_override = get_override(group_id, "join_min_qq_level")
             if action_override is not None:
                 resolved["default_action"] = str(action_override)
             if reason_override is not None:
                 resolved["reject_reason"] = str(reason_override)
+            if level_override is not None:
+                resolved["min_qq_level"] = self._safe_int(level_override, 0)
 
         action = str(resolved.get("default_action", "manual") or "manual").strip().lower()
         resolved["default_action"] = (
@@ -501,6 +507,10 @@ class MembershipMixin:
         resolved["accept_keywords"] = resolved.get("accept_keywords", []) or []
         resolved["reject_keywords"] = resolved.get("reject_keywords", []) or []
         resolved["enabled"] = bool(resolved.get("enabled", True))
+        # 等级硬门槛：0 或负数统一按「不限制」处理，避免历史脏数据拦截全部申请
+        resolved["min_qq_level"] = max(
+            0, self._safe_int(resolved.get("min_qq_level", 0), 0)
+        )
         return resolved
 
     # 同一加群申请（flag）在该时间内重复上报时只处理一次（Issue #94：协议端重复推送
@@ -586,6 +596,29 @@ class MembershipMixin:
                 event, flag, sub_type, False, "您在黑名单中，无法加入",
                 group_id, user_id, comment, "用户黑名单",
             )
+        # 等级硬门槛：低于 min_qq_level 直接拒绝，判定顺序在关键词之前，
+        # 避免低等级小号猜到验证答案后混入。等级查询失败（协议端不支持
+        # get_stranger_info 的 qq_level 字段）时不拦截，否则会误拒全部申请。
+        min_qq_level = self._safe_int(rule.get("min_qq_level", 0), 0)
+        if min_qq_level > 0:
+            level_client = await self._get_client(event)
+            level_text = (
+                await self._get_stranger_qq_level(level_client, user_id)
+                if level_client else ""
+            )
+            qq_level = self._safe_int(level_text, 0)
+            if qq_level > 0 and qq_level < min_qq_level:
+                return await self._complete_group_request(
+                    event, flag, sub_type, False,
+                    f"QQ等级需达到 {min_qq_level} 级",
+                    group_id, user_id, comment,
+                    f"QQ等级不足: {qq_level} < {min_qq_level}",
+                )
+            if qq_level <= 0:
+                logger.debug(
+                    f"[QQGM] 入群等级门槛已跳过 group={group_id} user={user_id}: "
+                    "协议端未返回 QQ 等级"
+                )
         # Issue #41：所有匹配只针对用户实际填写的答案，剥离验证问题原文，
         # 避免问题里的词（如"你从哪里知道本群的"中的"群"）被误判为用户输入
         answer = self._extract_join_answer(comment)

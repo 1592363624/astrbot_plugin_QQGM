@@ -1,5 +1,30 @@
 # Changelog
 
+## 未发布
+
+### 新增：入群审核支持「最低 QQ 等级」硬门槛
+
+- 「入群审核」规则新增最低 QQ 等级配置（`min_qq_level`），0 表示不限制；
+- 判定位置在用户黑名单之后、所有关键词之前：等级低于门槛直接拒绝，申请人收到的拒绝理由为「QQ等级需达到 N 级」，群内审核通知记录「QQ等级不足: x < N」，避免低等级小号猜到验证答案后混入；
+- 等级查询复用已有的 `get_stranger_info`（读取 `qq_level` / `level`）：协议端不支持或未返回等级时不拦截，避免误拒全部申请；门槛为 0 时完全不发起额外查询，不增加正常审核链路开销；
+- 取值优先级：群级覆盖 `join_min_qq_level` > SQLite 规则 `min_qq_level` > 全局 `join_min_qq_level`；负数统一归一化为 0；
+- WebUI「入群审核」新增等级输入框，规则列表在门槛大于 0 时展示「最低等级 N」；`_conf_schema.json` 新增 `join_min_qq_level`（默认 0），可在「设置 → 全部配置」与群配置页调整；
+- `join_audit_rules` 表通过 `_ensure_column` 平滑补列，老库无需手动迁移。
+
+### 修复：手动踢人不触发自动撤回
+
+- 此前 `kick_recall_enabled` / `kick_recall_count` 只在插件主动踢人时生效（`commands.py` 的 `/踢`、批量踢人，`llm_tools.py` 的 LLM 工具踢人），实现是「踢前撤回」；管理员在 QQ 客户端手动踢人时插件没有 `group_decrease` 事件处理器，配置形同未生效；
+- 新增 `_on_group_decrease_kick` 处理器，监听 `group_decrease` / `sub_type=kick`，复用同一组 `kick_recall_*` 配置撤回该成员近期消息；
+- 三种情况自动跳过：`operator_id == user_id`（自己退群或被协议端填成本人）、`operator_id == self_id`（机器人自踢，踢前已撤回，避免重复调用 `delete_msg`）、`user_id` 为空或 0；
+- 遵循群白名单 / 黑名单；广播型通知不调用 `stop_event`，不影响其它插件；
+- 解析逻辑抽到 `onebot._parse_manual_kick_notice()`，便于单测覆盖。
+
+### 验证
+
+- 新增 `tests/test_join_qq_level.py` 10 项用例：低等级优先于通过词拒绝、达标放行、等级缺失不拦截、门槛为 0 不查询、SQLite 与群级覆盖优先级、负数归一化；
+- 新增 `tests/test_manual_kick_recall.py` 12 项用例：真实日志样本解析、退群/自踢/零 user_id 排除、字段归一化、处理器注册与共享撤回路径；
+- 全量单元测试 509 项通过（`tests/test_web_route_prefix.py` 因当前环境缺少 `yaml` 模块无法导入，与本次改动无关）。
+
 ## v1.0.4 - 2026-12-02
 
 > 本仓库为自用分支，版本号自 v1.0.0 起独立编号；以下 v2.x 条目为 fork 自上游的历史记录。

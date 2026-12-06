@@ -194,8 +194,13 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             "reject_keywords TEXT, "
             "default_action TEXT, "
             "reject_reason TEXT, "
-            "enabled INTEGER NOT NULL DEFAULT 1"
+            "enabled INTEGER NOT NULL DEFAULT 1, "
+            "min_qq_level INTEGER NOT NULL DEFAULT 0"
             ")"
+        )
+        # 等级硬门槛：0 表示不限制；老库通过 _ensure_column 平滑补列
+        SQLiteStorage._ensure_column(
+            conn, "join_audit_rules", "min_qq_level", "INTEGER NOT NULL DEFAULT 0"
         )
         # F2 刷屏申诉会话状态机
         conn.execute(
@@ -1073,7 +1078,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         # 读取某个群的入群审核规则；group_id 传 'default' 取全局兜底规则。
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled "
+                "SELECT group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled, min_qq_level "
                 "FROM join_audit_rules WHERE group_id=?",
                 (str(group_id),),
             ).fetchone()
@@ -1086,12 +1091,13 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             "default_action": row["default_action"] or "manual",
             "reject_reason": row["reject_reason"] or "",
             "enabled": bool(row["enabled"]),
+            "min_qq_level": max(0, int(row["min_qq_level"] or 0)),
         }
 
     def list_join_audit_rules(self) -> List[dict]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled "
+                "SELECT group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled, min_qq_level "
                 "FROM join_audit_rules ORDER BY group_id"
             ).fetchall()
         return [
@@ -1102,17 +1108,19 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                 "default_action": r["default_action"] or "manual",
                 "reject_reason": r["reject_reason"] or "",
                 "enabled": bool(r["enabled"]),
+                "min_qq_level": max(0, int(r["min_qq_level"] or 0)),
             }
             for r in rows
         ]
 
     def save_join_audit_rule(self, group_id: str, accept_keywords: List[str], reject_keywords: List[str],
-                             default_action: str = "manual", reject_reason: str = "", enabled: bool = True) -> None:
+                             default_action: str = "manual", reject_reason: str = "", enabled: bool = True,
+                             min_qq_level: int = 0) -> None:
         with self._connect() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO join_audit_rules("
-                "group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled"
-                ") VALUES(?, ?, ?, ?, ?, ?)",
+                "group_id, accept_keywords, reject_keywords, default_action, reject_reason, enabled, min_qq_level"
+                ") VALUES(?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(group_id),
                     json.dumps(accept_keywords or [], ensure_ascii=False),
@@ -1120,6 +1128,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                     default_action or "manual",
                     reject_reason or "",
                     1 if enabled else 0,
+                    max(0, int(min_qq_level or 0)),
                 ),
             )
             conn.commit()

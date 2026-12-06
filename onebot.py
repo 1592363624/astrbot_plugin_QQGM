@@ -747,6 +747,35 @@ class OneBotMixin:
             logger.warning(f"[QQGM] 撤回消息失败: {err}")
         return ok
 
+    @staticmethod
+    def _parse_manual_kick_notice(raw) -> Tuple[str, str]:
+        """解析「他人手动踢人」的 group_decrease 通知，返回 (group_id, user_id)。
+
+        返回空串表示无需处理，三种排除情况：
+        - 不是 group_decrease / sub_type=kick（自己退群是 leave）；
+        - operator_id == user_id（协议端把退群方填成操作者）；
+        - operator_id == self_id（机器人自己踢的，commands / llm_tools 已在踢前撤回）。
+        """
+        if not isinstance(raw, dict):
+            return "", ""
+        if raw.get("post_type") != "notice":
+            return "", ""
+        if raw.get("notice_type") != "group_decrease":
+            return "", ""
+        if raw.get("sub_type") != "kick":
+            return "", ""
+        group_id = str(raw.get("group_id") or "").strip()
+        user_id = str(raw.get("user_id") or "").strip()
+        if not group_id or not user_id or user_id == "0":
+            return "", ""
+        operator_id = str(raw.get("operator_id") or "").strip()
+        if operator_id and operator_id == user_id:
+            return "", ""
+        self_id = str(raw.get("self_id") or "").strip()
+        if self_id and operator_id and operator_id == self_id:
+            return "", ""
+        return group_id, user_id
+
     async def _maybe_recall_on_kick(self, client, gid, user_id) -> int:
         """按 kick_recall_enabled 配置在踢人前撤回该成员近期消息，返回撤回条数。
 

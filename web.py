@@ -2315,11 +2315,13 @@ class WebMixin:
                 default_action = "manual"
             reject_reason = str(data.get("reject_reason", ""))
             enabled = self._parse_bool(data.get("enabled", True), True)
+            # 等级硬门槛：0 表示不限制；上限按 QQ 等级实际范围收紧，避免脏值
+            min_qq_level = self._clamp_int(data.get("min_qq_level", 0), 0, 0, 300)
             self._storage.save_join_audit_rule(
                 group_id,
                 [str(x).strip() for x in accept if str(x).strip()],
                 [str(x).strip() for x in reject if str(x).strip()],
-                default_action, reject_reason, enabled,
+                default_action, reject_reason, enabled, min_qq_level,
             )
             return jsonify({"status": "success", "group_id": group_id})
         except Exception as e:
@@ -2561,6 +2563,7 @@ class WebMixin:
         "join_llm_web_search_max_queries": "入群审核",
         "join_accept_overrides_lexicon": "入群审核",
         "join_default_action": "入群审核", "join_reject_reason": "入群审核",
+        "join_min_qq_level": "入群审核",
     }
 
     async def _web_get_group_config(self):

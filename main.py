@@ -754,6 +754,35 @@ class Main(ModerationMixin, ModerationReviewMixin, AntiFloodMixin, AppealMixin, 
         except Exception as e:
             logger.debug(f"[QQGM] 解禁通知处理出错: {e}")
 
+    # 手动踢人自动撤回：管理员在 QQ 客户端踢人时 OneBot 只推送 group_decrease(kick)，
+    # 插件此前没有该事件的处理器，导致 kick_recall_* 只对「插件自己踢人」生效。
+    # 这里复用同一组配置，撤回该成员近期消息；机器人自踢由 operator_id == self_id 跳过
+    # （踢人前已撤回，避免重复调用 delete_msg）。广播型通知，不 stop_event。
+    @filter.event_message_type(filter.EventMessageType.ALL)
+    @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
+    async def _on_group_decrease_kick(self, event: AiocqhttpMessageEvent):
+        raw = self._get_raw_event(event)
+        group_id, user_id = self._parse_manual_kick_notice(raw)
+        if not group_id:
+            return
+        if self._group_black_set and group_id in self._group_black_set:
+            return
+        if self._group_white_set and group_id not in self._group_white_set:
+            return
+        try:
+            client = await self._get_client(event)
+            if not client:
+                logger.debug(f"[QQGM] 手动踢人撤回跳过 group={group_id}: 无法获取 QQ 客户端")
+                return
+            recalled = await self._maybe_recall_on_kick(client, group_id, user_id)
+            if recalled:
+                logger.info(
+                    f"[QQGM] 手动踢人自动撤回 group={group_id} "
+                    f"user={user_id} count={recalled}"
+                )
+        except Exception as e:
+            logger.debug(f"[QQGM] 手动踢人自动撤回失败({group_id}/{user_id}): {e}")
+
     # F2 私聊申诉裁决：私聊消息且发送者有 waiting 申诉时进入。
     @filter.event_message_type(filter.EventMessageType.PRIVATE_MESSAGE)
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)

@@ -189,6 +189,10 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
 .settings-list{padding:8px 16px}
 .setting-item{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
 .setting-item:last-child{border-bottom:none}
+/* 多群配置：已被本群修改（覆盖全局）的项统一用绿色标识，未修改的项保持默认色 */
+.setting-item.gc-modified{border-left:3px solid var(--success);padding-left:10px;background:linear-gradient(90deg,var(--success-light),transparent 60%)}
+.setting-item.gc-modified .setting-label{color:var(--success)}
+.setting-item.gc-modified .gc-sel,.setting-item.gc-modified .gc-int,.setting-item.gc-modified .gc-str-sel,.setting-item.gc-modified .gc-text{color:var(--success);border-color:var(--success)}
 .setting-info{flex:1;min-width:0}
 .setting-label{font-size:13px;font-weight:500}
 .setting-desc{font-size:11px;color:var(--text-muted);margin-top:2px}
@@ -698,7 +702,11 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
               <label style="flex:1;min-width:200px;font-size:12px;color:var(--text-secondary)">通过关键词（逗号/换行分隔；= 开头为精确匹配，如 =原神）<br><textarea class="input-md" id="jrAccept" style="min-height:60px"></textarea></label>
               <label style="flex:1;min-width:200px;font-size:12px;color:var(--text-secondary)">拒绝关键词（默认包含匹配；=1 只拒绝答案恰好为「1」）<br><textarea class="input-md" id="jrReject" style="min-height:60px"></textarea></label>
             </div>
-            <label style="display:block;margin-top:10px;font-size:12px;color:var(--text-secondary)">拒绝理由<br><input class="input-md" id="jrReason" /></label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:flex-end">
+              <label style="flex:1;min-width:220px;font-size:12px;color:var(--text-secondary)">拒绝理由<br><input class="input-md" id="jrReason" /></label>
+              <label style="width:200px;font-size:12px;color:var(--text-secondary)">最低 QQ 等级（0 = 不限制）<br><input class="input-md" id="jrMinLevel" type="number" min="0" max="300" step="1" value="0" /></label>
+            </div>
+            <p class="rules-subtle" style="margin-top:8px">最低 QQ 等级为硬门槛：低于该等级的申请直接拒绝，优先于通过/拒绝关键词；协议端无法查询等级时不拦截。</p>
             <div style="margin-top:12px"><button class="btn btn-primary btn-sm" id="btnSaveJoinRule">保存规则</button></div>
           </div>
         </div>
@@ -743,7 +751,7 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
         <div class="card">
           <div class="card-header"><h2>选择群</h2><div class="header-actions"><input type="text" class="input-sm" id="gcGroupSearch" placeholder="搜索群号/群名..." /></div></div>
           <div class="settings-list" style="padding:10px 16px">
-            <p class="rules-subtle" style="margin-bottom:8px">为每个群单独配置功能开关与阈值。未设置的项<strong>继承全局</strong>（设置页的值）。<strong>仅白名单群可配置</strong>（白名单为空时所有群均可配）。</p>
+            <p class="rules-subtle" style="margin-bottom:8px">为每个群单独配置功能开关与阈值。未设置的项<strong>继承全局</strong>（设置页的值），显示为默认色；本群<strong style="color:var(--success)">修改过</strong>的项显示为<span class="badge badge-success">已修改</span>绿色，便于一眼分辨。<strong>仅白名单群可配置</strong>（白名单为空时所有群均可配）。</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
               <input class="input-sm" id="gcManualGroup" placeholder="直接输入白名单群号" style="width:160px" />
               <button class="btn btn-primary btn-sm" id="gcManualLoad">加载该群配置</button>
@@ -4135,7 +4143,7 @@ async function loadJoinRules() {
   box.innerHTML = list.map(function(r) {
     return '<div class="setting-item"><div class="setting-info">' +
       '<div class="setting-label">群 ' + esc(r.group_id) + ' · ' + (r.enabled ? '<span class="badge badge-success">启用</span>' : '<span class="badge badge-default">停用</span>') + '</div>' +
-      '<div class="setting-desc">默认动作: ' + esc(r.default_action) + ' · 通过词 ' + (r.accept_keywords || []).length + ' · 拒绝词 ' + (r.reject_keywords || []).length + '</div></div>' +
+      '<div class="setting-desc">默认动作: ' + esc(r.default_action) + ' · 通过词 ' + (r.accept_keywords || []).length + ' · 拒绝词 ' + (r.reject_keywords || []).length + (Number(r.min_qq_level) > 0 ? ' · 最低等级 ' + esc(String(r.min_qq_level)) : '') + '</div></div>' +
       '<div style="display:flex;gap:6px"><button class="btn btn-outline btn-sm" data-jredit="' + escAttr(JSON.stringify(r)) + '">编辑</button>' +
       '<button class="btn btn-danger btn-sm" data-jrdel="' + escAttr(r.group_id) + '">删除</button></div></div>';
   }).join('');
@@ -4154,6 +4162,7 @@ async function loadJoinRules() {
       $('#jrAccept').value = (r.accept_keywords || []).join('\n');
       $('#jrReject').value = (r.reject_keywords || []).join('\n');
       $('#jrReason').value = r.reject_reason || '';
+      $('#jrMinLevel').value = Number(r.min_qq_level) > 0 ? r.min_qq_level : 0;
     });
   });
 }
@@ -4161,7 +4170,8 @@ async function saveJoinRule() {
   var r = await safePost('join_rules/save', {
     group_id: ($('#jrGroup').value || 'default').trim(),
     accept_keywords: $('#jrAccept').value, reject_keywords: $('#jrReject').value,
-    default_action: $('#jrAction').value, reject_reason: $('#jrReason').value, enabled: $('#jrEnabled').checked
+    default_action: $('#jrAction').value, reject_reason: $('#jrReason').value, enabled: $('#jrEnabled').checked,
+    min_qq_level: $('#jrMinLevel').value
   });
   if (apiCallFailed(r)) { toast('保存规则失败: ' + apiErrMsg(r, ''), 'error'); return; }
   toast('已保存规则', 'success');
@@ -4385,8 +4395,11 @@ function renderGroupCfgItems(items) {
         '<button class="btn btn-outline btn-sm gc-text-save" data-key="' + escAttr(it.key) + '">保存</button>' +
         '<button class="btn btn-ghost btn-sm gc-text-clear" data-key="' + escAttr(it.key) + '">继承</button>';
     }
-    return '<div class="setting-item"><div class="setting-info"><div class="setting-label">' + esc(it.description) +
-      (inherited ? '' : ' <span class="badge badge-warning">已覆盖</span>') +
+    // 改动过的项整行标绿，便于一眼区分；继承全局的项保持默认白色。
+    var rowClass = inherited ? 'setting-item' : 'setting-item gc-modified';
+    var modifiedBadge = inherited ? '' : ' <span class="badge badge-success" title="本群已覆盖全局配置">已修改</span>';
+    return '<div class="' + rowClass + '"><div class="setting-info"><div class="setting-label">' + esc(it.description) +
+      modifiedBadge +
       '</div><div class="setting-desc">' + esc(it.key) + (it.hint ? ' · ' + esc(it.hint) : '') + '</div></div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + control + '</div></div>';
   }).join('');
   // bool 三态下拉
