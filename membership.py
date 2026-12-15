@@ -905,6 +905,59 @@ class MembershipMixin:
             store.pop(str(group_id), None)
         return info
 
+    def list_pending_join_reviews(self) -> list:
+        """导出内存中待人工审核的加群申请，供 WebUI 待办中心展示。"""
+        store = self._pending_join_review_store()
+        self._prune_pending_join_reviews(store, time.time())
+        items = []
+        for group_id, entries in store.items():
+            for message_id, info in entries.items():
+                comment = str(info.get("comment") or "")
+                items.append({
+                    "group_id": str(group_id),
+                    "message_id": str(message_id),
+                    "user_id": str(info.get("user_id") or ""),
+                    "comment": comment,
+                    "question": self._extract_join_question(comment),
+                    "answer": self._extract_join_answer(comment),
+                    "sub_type": str(info.get("sub_type") or "add"),
+                    "ts": float(info.get("ts") or 0),
+                })
+        items.sort(key=lambda item: item["ts"])
+        return items
+
+    async def resolve_pending_join_review(self, group_id: str, message_id: str,
+                                          approve: bool, reason: str = "",
+                                          actor: str = "dashboard") -> dict:
+        """WebUI 人工审核一条待处理加群申请，处理逻辑与群内引用回复一致。"""
+        group_id = str(group_id or "")
+        message_id = str(message_id or "")
+        if not group_id or not message_id:
+            return {"ok": False, "message": "缺少群号或消息 ID"}
+        info = self._pop_pending_join_review(group_id, message_id)
+        if not info:
+            return {"ok": False, "message": "该申请已处理或已过期"}
+        approved = bool(approve)
+        ok = await self._process_group_request(
+            None, info.get("flag", ""), info.get("sub_type", "add"),
+            approved, "" if approved else str(reason or ""),
+        )
+        if not ok:
+            # 协议端处理失败时恢复登记，避免待办凭空消失（flag 可能已失效，重试仍会报错）
+            self._remember_pending_join_review(group_id, message_id, info)
+            return {"ok": False, "message": "协议端处理失败，该申请可能已过期"}
+        audit_reason = f"管理员({actor})WebUI人工审核"
+        self._log_moderation(
+            group_id, info.get("user_id", ""), "",
+            f"[加群申请] {info.get('comment', '')}",
+            "入群通过" if approved else "入群拒绝", audit_reason, [],
+        )
+        await self._notify_join_audit(
+            group_id, info.get("user_id", ""), info.get("comment", ""),
+            approved, audit_reason,
+        )
+        return {"ok": True}
+
     async def _get_stranger_qq_level(self, client, user_id: str) -> str:
         """查询申请人 QQ 等级（协议端不支持或未返回时返回空串，不影响通知）。"""
         uid = self._safe_int(user_id, 0)

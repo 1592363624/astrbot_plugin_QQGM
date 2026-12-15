@@ -48,6 +48,11 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
 .nav-item.active{background:rgba(0,0,0,.06);color:var(--sidebar-active);font-weight:500}
 [data-theme="dark"] .nav-item.active{background:rgba(255,255,255,.08)}
 .nav-icon{width:18px;height:18px;fill:currentColor;flex-shrink:0}
+.nav-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:10px;line-height:18px;text-align:center;font-weight:600}
+@media(max-width:860px){.nav-badge{display:none}}
+.todo-row-low td{background:rgba(207,34,46,.05)}
+[data-theme="dark"] .todo-row-low td{background:rgba(248,81,73,.08)}
+.todo-check{width:14px;height:14px;cursor:pointer}
 .sidebar-footer{padding:12px 16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
 .sidebar-footer-row{display:flex;align-items:center;gap:8px}
 .status-dot{width:8px;height:8px;border-radius:50%;background:var(--success);flex-shrink:0;animation:pulse 2s infinite}
@@ -437,6 +442,11 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
           <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
           <span>总览</span>
         </a>
+        <a class="nav-item" data-tab="todo">
+          <svg class="nav-icon" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+          <span>待办中心</span>
+          <span class="nav-badge" id="todoNavBadge" style="display:none">0</span>
+        </a>
         <a class="nav-item" data-tab="groups">
           <svg class="nav-icon" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
           <span>群管理</span>
@@ -506,6 +516,10 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
         </div>
         <div id="disclaimerBanner" style="display:none;margin-bottom:14px;padding:14px 18px;background:#fff3e0;border:1px solid #ff9800;border-radius:8px;font-size:13px;line-height:1.7;color:#e65100">
           <strong>免责声明未同意</strong> — 您暂未阅读并同意免责声明，插件所有功能暂不可用。请前往 <a href="javascript:void(0)" id="goSettingsFromBanner" style="color:#1565c0;text-decoration:underline;font-weight:500">插件设置</a> 阅读并同意免责声明后使用。
+        </div>
+        <div class="card" id="todoSummaryCard" style="display:none;margin-bottom:14px">
+          <div class="card-header"><h2>待办提醒</h2><button class="btn btn-primary btn-sm" id="btnTodoGo">去待办中心</button></div>
+          <div id="todoSummaryBody" class="rules-status" style="margin:12px 16px"></div>
         </div>
         <div class="stats-row" id="statsRow">
           <div class="stat-card stat-primary">
@@ -833,6 +847,41 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
             </div>
           </div>
           <div class="log-container" id="learnList"><p class="empty">加载中...</p></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-todo">
+        <div class="page-header"><h1>待办中心</h1><button class="btn btn-ghost btn-sm" id="btnRefreshTodo">刷新</button></div>
+        <div class="rules-status" id="todoOverviewLine">正在加载待办...</div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>待审批学习词</h2>
+            <div class="header-actions">
+              <button class="btn btn-outline btn-sm" id="btnTodoRejectSelected">批量拒绝选中</button>
+            </div>
+          </div>
+          <div class="log-container" id="todoLearnList"><p class="empty">加载中...</p></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>待审核加群申请</h2><span class="rules-subtle">内存登记，插件重启后清空；有效期 24 小时</span></div>
+          <div class="log-container" id="todoJoinList"><p class="empty">加载中...</p></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>待确认的审核修正规则</h2><button class="btn btn-ghost btn-sm" id="btnTodoRunReview">立即复盘</button></div>
+          <div class="log-container" id="todoSuggestionList"><p class="empty">加载中...</p></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>待复盘误判样本</h2></div>
+          <div class="log-container" id="todoFeedbackList"><p class="empty">加载中...</p></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>待处理申诉</h2></div>
+          <div class="log-container" id="todoAppealList"><p class="empty">加载中...</p></div>
         </div>
       </div>
 
@@ -1529,7 +1578,8 @@ function switchTab(tabName) {
   $$('.mobile-nav-item').forEach(function(i) { i.classList.toggle('active', i.dataset.tab === tabName); });
   $$('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
   $('#tab-' + tabName).classList.add('active');
-  if (tabName === 'overview') loadOverview();
+  if (tabName === 'overview') { loadOverview(); loadTodoSummary(); }
+  if (tabName === 'todo') loadTodoPage();
   if (tabName === 'groups') {
     $('#memberPanel').style.display = 'none';
     var groupCard = $('#groupGrid');
@@ -1771,6 +1821,284 @@ async function loadLearnCandidates() {
       if (await postOrToast(path, { id: id }, msg, '操作失败')) loadLearnCandidates();
     });
   });
+}
+
+/* ====== 待办中心 ====== */
+var TODO_POLL_TIMER = null;
+
+function todoLowThreshold() {
+  var v = parseFloat(CONFIG.todo_low_confidence_threshold);
+  if (isNaN(v)) v = 0.75;
+  return Math.min(Math.max(v, 0), 1);
+}
+
+function loadTodoSummary() {
+  var epoch = beginLoad('todo-summary');
+  return safeGet('todo/summary').then(function(res) {
+    if (!isCurrentLoad('todo-summary', epoch)) return;
+    var data = (!isApiError(res) && res && typeof res === 'object') ? (res.data || res) : null;
+    var badge = $('#todoNavBadge');
+    var card = $('#todoSummaryCard');
+    var body = $('#todoSummaryBody');
+    if (!data || typeof data.total !== 'number') {
+      if (badge) badge.style.display = 'none';
+      if (card) card.style.display = 'none';
+      return;
+    }
+    var total = data.total || 0;
+    if (badge) {
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.style.display = total > 0 ? '' : 'none';
+    }
+    if (card) card.style.display = total > 0 ? '' : 'none';
+    if (body && total > 0) {
+      var parts = [];
+      if (data.learn_pending) parts.push('学习候选 <b>' + data.learn_pending + '</b> 条' + (data.learn_low ? '（低置信度 ' + data.learn_low + ' 条）' : ''));
+      if (data.suggestion_pending) parts.push('修正规则 <b>' + data.suggestion_pending + '</b> 条');
+      if (data.feedback_pending) parts.push('待复盘误判 <b>' + data.feedback_pending + '</b> 条');
+      if (data.appeal_waiting) parts.push('待处理申诉 <b>' + data.appeal_waiting + '</b> 条');
+      if (data.join_pending) parts.push('待审核加群 <b>' + data.join_pending + '</b> 条');
+      body.innerHTML = '共 <b>' + total + '</b> 项待处理：' + parts.join(' · ');
+    }
+  });
+}
+
+function loadTodoPage() {
+  var line = $('#todoOverviewLine');
+  if (line) {
+    var low = Math.round(todoLowThreshold() * 100);
+    line.textContent = '这里汇总所有需要人工处理的队列；学习词置信度低于 ' + low + '% 会标红，通过前需二次确认。';
+  }
+  loadTodoLearn();
+  loadTodoJoin();
+  loadTodoSuggestions();
+  loadTodoFeedback();
+  loadTodoAppeals();
+  loadTodoSummary();
+}
+
+async function loadTodoLearn() {
+  var epoch = beginLoad('todo-learn');
+  var box = $('#todoLearnList');
+  if (!box) return;
+  box.innerHTML = '<p class="empty">加载中...</p>';
+  var list = arrayPayload(await safeGet('lexicon_learn/candidates', { status: 'pending', limit: 300 }), '待审批学习词');
+  if (!isCurrentLoad('todo-learn', epoch)) return;
+  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="empty">暂无待审批学习词</p>'; return; }
+  var low = todoLowThreshold();
+  box.innerHTML = '<table class="log-table"><thead><tr><th style="width:28px"></th><th>关键词</th><th>类别</th><th>置信度</th><th>次数</th><th>群号</th><th>理由/样例</th><th>操作</th></tr></thead><tbody>' +
+    list.map(function(r) {
+      var conf = (r.confidence != null) ? Number(r.confidence) : 0;
+      var isLow = conf < low;
+      var cat = r.category === 'swear'
+        ? '<span class="badge badge-danger">辱骂</span>'
+        : '<span class="badge badge-warning">广告</span>';
+      return '<tr class="' + (isLow ? 'todo-row-low' : '') + '">' +
+        '<td><input type="checkbox" class="todo-check todo-learn-ck" data-id="' + escAttr(String(r.id)) + '"></td>' +
+        '<td><b>' + esc(r.keyword) + '</b>' + (isLow ? ' <span class="badge badge-danger">低置信度</span>' : '') + '</td>' +
+        '<td>' + cat + '</td>' +
+        '<td>' + (r.confidence != null ? Math.round(conf * 100) + '%' : '--') + '</td>' +
+        '<td>' + (r.occurrences || 1) + '</td>' +
+        '<td>' + esc(r.group_id) + '</td>' +
+        '<td style="max-width:260px">' + esc(r.reason || '') + (r.sample ? '<br><span class="rules-subtle">例: ' + esc(r.sample) + '</span>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' +
+        '<button class="btn btn-primary btn-sm" data-todo-act="learn-approve" data-todo-id="' + escAttr(String(r.id)) + '" data-todo-conf="' + conf + '">通过</button> ' +
+        '<button class="btn btn-outline btn-sm" data-todo-act="learn-reject" data-todo-id="' + escAttr(String(r.id)) + '">拒绝</button> ' +
+        '<button class="btn btn-danger btn-sm" data-todo-act="learn-delete" data-todo-id="' + escAttr(String(r.id)) + '">删除</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function loadTodoJoin() {
+  var epoch = beginLoad('todo-join');
+  var box = $('#todoJoinList');
+  if (!box) return;
+  box.innerHTML = '<p class="empty">加载中...</p>';
+  var list = arrayPayload(await safeGet('join_review/pending'), '待审核加群申请');
+  if (!isCurrentLoad('todo-join', epoch)) return;
+  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="empty">暂无待审核加群申请</p>'; return; }
+  box.innerHTML = '<table class="log-table"><thead><tr><th>申请时间</th><th>群号</th><th>申请人</th><th>验证信息</th><th>操作</th></tr></thead><tbody>' +
+    list.map(function(item) {
+      var verify = item.question
+        ? ('问题: ' + item.question + '；答案: ' + (item.answer || '无'))
+        : (item.comment || '无');
+      return '<tr><td>' + fmtTime(item.ts) + '</td>' +
+        '<td>' + esc(item.group_id) + '</td>' +
+        '<td>' + esc(item.user_id) + '</td>' +
+        '<td style="max-width:320px">' + esc(verify) + '</td>' +
+        '<td style="white-space:nowrap">' +
+        '<button class="btn btn-primary btn-sm" data-todo-act="join-approve" data-todo-group="' + escAttr(item.group_id) + '" data-todo-msg="' + escAttr(item.message_id) + '">通过</button> ' +
+        '<button class="btn btn-danger btn-sm" data-todo-act="join-reject" data-todo-group="' + escAttr(item.group_id) + '" data-todo-msg="' + escAttr(item.message_id) + '">拒绝</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function loadTodoSuggestions() {
+  var epoch = beginLoad('todo-suggestions');
+  var box = $('#todoSuggestionList');
+  if (!box) return;
+  box.innerHTML = '<p class="empty">加载中...</p>';
+  var list = arrayPayload(await safeGet('moderation_review/suggestions', { limit: 100 }), '修正规则候选');
+  if (!isCurrentLoad('todo-suggestions', epoch)) return;
+  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  var pending = list.filter(function(item) { return item.status === 'pending'; });
+  if (!pending.length) { box.innerHTML = '<p class="empty">暂无待确认的修正规则</p>'; return; }
+  box.innerHTML = pending.map(function(item) {
+    return '<div class="setting-item" style="align-items:flex-start"><div class="setting-info" style="max-width:none">' +
+      '<div class="setting-label">候选 #' + item.id + ' · ' + (item.sample_count || 0) + ' 条误判样本</div>' +
+      '<div class="setting-desc" style="margin-top:5px">' + esc(item.summary || '') + '</div>' +
+      '<pre style="white-space:pre-wrap;word-break:break-word;margin:8px 0 0;color:var(--text-primary);font-size:12px">' + esc(item.suggested_guidance || '') + '</pre></div>' +
+      '<div style="display:flex;gap:6px;flex-shrink:0">' +
+      '<button class="btn btn-primary btn-sm" data-todo-act="suggestion-apply" data-todo-id="' + escAttr(String(item.id)) + '">应用</button>' +
+      '<button class="btn btn-ghost btn-sm" data-todo-act="suggestion-reject" data-todo-id="' + escAttr(String(item.id)) + '">拒绝</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+async function loadTodoFeedback() {
+  var epoch = beginLoad('todo-feedback');
+  var box = $('#todoFeedbackList');
+  if (!box) return;
+  box.innerHTML = '<p class="empty">加载中...</p>';
+  var list = arrayPayload(await safeGet('moderation_review/feedback', { verdict: 'false_positive', limit: 300 }), '待复盘误判');
+  if (!isCurrentLoad('todo-feedback', epoch)) return;
+  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  var pending = list.filter(function(item) { return item.review_status === 'pending'; });
+  if (!pending.length) { box.innerHTML = '<p class="empty">暂无待复盘误判</p>'; return; }
+  box.innerHTML = '<table class="log-table"><thead><tr><th>时间</th><th>群号</th><th>用户</th><th>消息</th><th>处罚</th><th>原判定理由</th><th>操作</th></tr></thead><tbody>' +
+    pending.map(function(item) {
+      return '<tr><td>' + fmtTime(item.created_at) + '</td>' +
+        '<td>' + esc(item.group_id) + '</td>' +
+        '<td>' + esc(item.user_name) + '<br><span style="font-size:10px;color:var(--text-muted)">' + esc(item.user_id) + '</span></td>' +
+        '<td style="max-width:260px">' + esc((item.msg_text || '').slice(0, 80)) + '</td>' +
+        '<td><span class="badge badge-danger">' + esc(item.action || '') + '</span></td>' +
+        '<td style="max-width:220px">' + esc((item.original_reason || '').slice(0, 60)) + '</td>' +
+        '<td style="white-space:nowrap">' +
+        '<button class="btn btn-outline btn-sm" data-todo-act="feedback-confirm" data-todo-log="' + escAttr(String(item.log_id)) + '">确认违规</button> ' +
+        '<button class="btn btn-ghost btn-sm" data-todo-act="feedback-clear" data-todo-log="' + escAttr(String(item.log_id)) + '">清除标记</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function loadTodoAppeals() {
+  var epoch = beginLoad('todo-appeals');
+  var box = $('#todoAppealList');
+  if (!box) return;
+  box.innerHTML = '<p class="empty">加载中...</p>';
+  var list = arrayPayload(await safeGet('appeals', { status: 'waiting', limit: 200 }), '待处理申诉');
+  if (!isCurrentLoad('todo-appeals', epoch)) return;
+  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="empty">暂无待处理申诉（申诉由 AI 自动裁决，此处仅作提醒）</p>'; return; }
+  box.innerHTML = '<table class="log-table"><thead><tr><th>提交时间</th><th>群号</th><th>用户</th><th>申诉理由</th></tr></thead><tbody>' +
+    list.map(function(a) {
+      return '<tr><td>' + fmtTime(a.created_at) + '</td><td>' + esc(a.group_id) + '</td><td>' + esc(a.user_id) +
+        '</td><td style="max-width:320px">' + esc(a.reason || '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+async function handleTodoAction(act, btn) {
+  var id = btn.getAttribute('data-todo-id');
+  var logId = btn.getAttribute('data-todo-log');
+  var groupId = btn.getAttribute('data-todo-group');
+  var msgId = btn.getAttribute('data-todo-msg');
+  if (act === 'learn-approve') {
+    var conf = parseFloat(btn.getAttribute('data-todo-conf'));
+    var low = todoLowThreshold();
+    if (!isNaN(conf) && conf < low) {
+      var ok = await confirmModal({
+        title: '低置信度学习词',
+        body: '该词置信度仅 <b>' + Math.round(conf * 100) + '%</b>，低于阈值 ' + Math.round(low * 100) +
+          '%。通过后会参与该群消息初筛并触发 AI 复核，可能误伤正常聊天。确定通过？',
+        okText: '仍要通过', danger: true
+      });
+      if (!ok) return;
+    }
+    if (await postOrToast('lexicon_learn/approve', { id: id }, '已通过并生效', '通过失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'learn-reject') {
+    if (await postOrToast('lexicon_learn/reject', { id: id }, '已拒绝', '拒绝失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'learn-delete') {
+    if (!await confirmModal({ title: '删除候选词', body: '删除后该词下次被挖到会重新作为待审批候选出现。确认删除？', okText: '删除', danger: true })) return;
+    if (await postOrToast('lexicon_learn/delete', { id: id }, '已删除', '删除失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'join-approve') {
+    if (!await confirmModal({
+      title: '通过加群申请',
+      body: '确认通过群 <b>' + esc(groupId || '') + '</b> 的这条加群申请？通过后申请人会立即入群。',
+      okText: '通过'
+    })) return;
+    if (await postOrToast('join_review/decide', { group_id: groupId, message_id: msgId, approve: true }, '已通过加群申请', '处理失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'join-reject') {
+    var reason = await promptModal({
+      title: '拒绝加群申请',
+      label: '拒绝理由（可留空，会写入审核记录）',
+      placeholder: '例如：验证信息与群主题无关',
+      okText: '拒绝该申请'
+    });
+    if (reason === null) return;
+    if (await postOrToast('join_review/decide', { group_id: groupId, message_id: msgId, approve: false, reason: reason }, '已拒绝加群申请', '处理失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'suggestion-apply') {
+    if (!await confirmModal({ title: '应用修正规则', body: '应用后会立即参与消息审核，并保留回滚记录。', okText: '应用' })) return;
+    if (await postOrToast('moderation_review/suggestions/apply', { id: id }, '修正规则已应用', '应用失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'suggestion-reject') {
+    if (await postOrToast('moderation_review/suggestions/reject', { id: id }, '候选已拒绝', '拒绝失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'feedback-confirm') {
+    if (await postOrToast('moderation_review/feedback/mark', { log_id: logId, verdict: 'confirmed_violation' }, '已确认本次处罚', '保存失败')) loadTodoPage();
+    return;
+  }
+  if (act === 'feedback-clear') {
+    if (await postOrToast('moderation_review/feedback/mark', { log_id: logId, verdict: 'clear' }, '已清除标记', '清除失败')) loadTodoPage();
+  }
+}
+
+function initTodoPanel() {
+  var panel = document.getElementById('tab-todo');
+  if (panel) {
+    panel.addEventListener('click', function(e) {
+      var btn = e.target.closest ? e.target.closest('[data-todo-act]') : null;
+      if (!btn) return;
+      handleTodoAction(btn.getAttribute('data-todo-act'), btn);
+    });
+  }
+  var bindClick = function(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  bindClick('btnRefreshTodo', loadTodoPage);
+  bindClick('btnTodoGo', function() { switchTab('todo'); });
+  bindClick('btnTodoRejectSelected', async function() {
+    var ids = $$('.todo-learn-ck:checked', $('#todoLearnList')).map(function(ck) { return ck.getAttribute('data-id'); });
+    if (!ids.length) { toast('请先勾选要拒绝的学习词', 'error'); return; }
+    if (!await confirmModal({ title: '批量拒绝学习词', body: '将拒绝选中的 <b>' + ids.length + '</b> 个候选词，拒绝后不会再被重复挖掘提审。确认？', okText: '批量拒绝', danger: true })) return;
+    var ok = await postManyOrToast(ids, 'lexicon_learn/reject', 'id', '已拒绝选中词', '批量拒绝失败');
+    if (ok) loadTodoPage();
+  });
+  bindClick('btnTodoRunReview', async function() {
+    if (!await confirmModal({ title: '立即复盘', body: '将基于待复盘误判样本生成修正规则候选，可能需要一点时间。', okText: '开始复盘' })) return;
+    var res = await safePost('moderation_review/run', {}, 120000);
+    if (apiCallFailed(res)) { toast('复盘失败: ' + apiErrMsg(res, ''), 'error'); return; }
+    toast('已生成待确认的修正规则', 'success');
+    loadTodoPage();
+  });
+  loadTodoSummary();
+  if (TODO_POLL_TIMER) { clearInterval(TODO_POLL_TIMER); TODO_POLL_TIMER = null; }
+  var sec = parseInt(CONFIG.todo_badge_refresh_interval, 10);
+  if (isNaN(sec)) sec = 60;
+  if (sec > 0) {
+    sec = Math.max(10, Math.min(sec, 3600));
+    TODO_POLL_TIMER = setInterval(loadTodoSummary, sec * 1000);
+  }
 }
 
 async function loadOverview() {
@@ -3665,6 +3993,10 @@ function renderAllSettings() {
       rows.push('<div class="setting-item" data-search="' + searchAttr + '"><div class="setting-info"><div class="setting-label">' + esc(desc) + ' <span style="font-size:11px;color:var(--text-muted)">(' + esc(key) + ')</span></div>' + (hint ? '<div class="setting-desc">' + esc(hint) + '</div>' : '') + '</div><input type="number" class="input-sm" data-all-key="' + keyAttr + '" data-all-type="int" value="' + escAttr(String(val != null ? val : 0)) + '" style="width:140px" /></div>');
       return;
     }
+    if (t === 'float') {
+      rows.push('<div class="setting-item" data-search="' + searchAttr + '"><div class="setting-info"><div class="setting-label">' + esc(desc) + ' <span style="font-size:11px;color:var(--text-muted)">(' + esc(key) + ')</span></div>' + (hint ? '<div class="setting-desc">' + esc(hint) + '</div>' : '') + '</div><input type="number" step="0.01" class="input-sm" data-all-key="' + keyAttr + '" data-all-type="float" value="' + escAttr(String(val != null ? val : 0)) + '" style="width:140px" /></div>');
+      return;
+    }
     if (t === 'list') {
       var listVal = Array.isArray(val) ? val.join(',') : (val == null ? '' : String(val));
       rows.push('<div class="setting-item" data-search="' + searchAttr + '"><div class="setting-info"><div class="setting-label">' + esc(desc) + ' <span style="font-size:11px;color:var(--text-muted)">(' + esc(key) + ')</span></div>' + (hint ? '<div class="setting-desc">' + esc(hint) + '</div>' : '<div class="setting-desc">多个值请用英文逗号分隔</div>') + '</div><input type="text" class="input-sm" data-all-key="' + keyAttr + '" data-all-type="list" value="' + escAttr(listVal) + '" style="width:320px" /></div>');
@@ -4066,6 +4398,10 @@ async function saveSettings() {
     if (!key) return;
     if (typ === 'bool') payload[key] = !!inp.checked;
     else if (typ === 'int') payload[key] = parseIntOrDefault(inp.value, 0);
+    else if (typ === 'float') {
+      var fv = parseFloat(inp.value);
+      payload[key] = isNaN(fv) ? 0 : fv;
+    }
     else if (typ === 'list') payload[key] = (inp.value || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
     else payload[key] = (inp.value || '').trim();
   });
@@ -4543,7 +4879,7 @@ async function init() {
 
   // v2.4.0 新增功能的事件绑定（防御式，元素不存在则跳过）
   var bindClick = function(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
-  bindClick('btnRefreshAll', loadOverview);
+  bindClick('btnRefreshAll', function() { loadOverview(); loadTodoSummary(); });
   bindClick('btnRefreshTodayStats', loadOverview);
   bindClick('btnRefreshGroups', function() { loadGroups(true); });
   bindClick('btnRefreshUsers', loadUsers);
@@ -4792,6 +5128,7 @@ async function init() {
 
   loadOverview();
   loadAdmins();
+  initTodoPanel();
 }
 
 (async function() {

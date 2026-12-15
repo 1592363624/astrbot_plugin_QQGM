@@ -818,6 +818,9 @@ class WebMixin:
                 ("/lexicon_learn/reject", self._web_learn_reject, ["POST"], "拒绝学习候选词"),
                 ("/lexicon_learn/delete", self._web_learn_delete, ["POST"], "删除学习候选词"),
                 ("/lexicon_learn/run", self._web_learn_run_now, ["POST"], "立即执行一次学习挖掘"),
+                ("/todo/summary", self._web_todo_summary, ["GET"], "获取待办中心汇总（各审批队列计数）"),
+                ("/join_review/pending", self._web_join_review_pending, ["GET"], "获取待人工审核的加群申请"),
+                ("/join_review/decide", self._web_join_review_decide, ["POST"], "WebUI 人工审核加群申请"),
             ]
             registered = 0
             prefix = self._web_api_prefix()
@@ -981,6 +984,13 @@ class WebMixin:
                         updated.append(key)
                 elif field_type == "int":
                     self.config[key] = self._normalize_int_config_value(key, value)
+                    updated.append(key)
+                elif field_type == "float":
+                    try:
+                        float_value = float(value)
+                    except (TypeError, ValueError):
+                        float_value = float(schema[key].get("default", 0) or 0)
+                    self.config[key] = float_value
                     updated.append(key)
                 elif field_type in ("string", "text"):
                     str_value = str(value)
@@ -2503,6 +2513,7 @@ class WebMixin:
         "group_admin_grant_enabled", "legacy_role_admin_enabled",
         "moderation_review_enabled", "moderation_review_interval",
         "moderation_review_min_samples", "llm_moderation_review_guidance",
+        "todo_badge_refresh_interval", "todo_low_confidence_threshold",
         "group_white_list", "group_black_list", "user_black_list", "user_white_list", "admin_list",
     }
 
@@ -2962,5 +2973,76 @@ class WebMixin:
             tasks.add(task)
             task.add_done_callback(tasks.discard)
             return jsonify({"status": "success", "message": "已触发一次学习挖掘，稍后在候选列表查看结果"})
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)})
+
+    # ==================== 待办中心 ====================
+    async def _web_todo_summary(self):
+        """只读聚合各审批队列计数，供侧边栏徽标与总览待办摘要使用。"""
+        try:
+            try:
+                raw_threshold = self.config.get("todo_low_confidence_threshold", 0.75)
+                threshold = min(max(float(raw_threshold), 0.0), 1.0)
+            except (TypeError, ValueError):
+                threshold = 0.75
+            learn_pending = self._storage.count_learned(status="pending")
+            learn_low = self._storage.count_pending_learned_below(threshold)
+            suggestions = self._storage.list_prompt_suggestions(200) or []
+            suggestion_pending = sum(
+                1 for item in suggestions
+                if str(item.get("status", "")) == "pending"
+            )
+            feedback = self._storage.pending_false_positive_feedback(500) or []
+            appeals = self._storage.list_appeals("waiting", 200) or []
+            join_list_fn = getattr(self, "list_pending_join_reviews", None)
+            join_reviews = join_list_fn() if callable(join_list_fn) else []
+            data = {
+                "learn_pending": int(learn_pending),
+                "learn_low": int(learn_low),
+                "suggestion_pending": int(suggestion_pending),
+                "feedback_pending": len(feedback),
+                "appeal_waiting": len(appeals),
+                "join_pending": len(join_reviews or []),
+            }
+            # learn_low 是 learn_pending 的子集，只做提示用，不计入总数
+            data["total"] = (
+                data["learn_pending"] + data["suggestion_pending"]
+                + data["feedback_pending"] + data["appeal_waiting"]
+                + data["join_pending"]
+            )
+            return jsonify({"status": "success", "data": data})
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)})
+
+    async def _web_join_review_pending(self):
+        """列出内存中待人工审核的加群申请（重启后清空，TTL 24 小时）。"""
+        try:
+            list_fn = getattr(self, "list_pending_join_reviews", None)
+            if not callable(list_fn):
+                return jsonify({"status": "success", "data": []})
+            return jsonify({"status": "success", "data": list_fn()})
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)})
+
+    async def _web_join_review_decide(self):
+        """WebUI 直接通过/拒绝一条待审核加群申请。"""
+        try:
+            data = await quart_request.get_json(force=True, silent=True) or {}
+            approve = self._parse_bool(data.get("approve"), False)
+            reason = str(data.get("reason") or "")[:100]
+            resolve_fn = getattr(self, "resolve_pending_join_review", None)
+            if not callable(resolve_fn):
+                return jsonify({"status": "error", "message": "入群人工审核不可用"})
+            result = await resolve_fn(
+                str(data.get("group_id") or ""),
+                str(data.get("message_id") or ""),
+                approve, reason,
+            )
+            if not result.get("ok"):
+                return jsonify({
+                    "status": "error",
+                    "message": result.get("message") or "处理失败",
+                })
+            return jsonify({"status": "success", "approved": approve})
         except Exception as e:
             return jsonify({"status": "error", "message": str(e)})

@@ -340,6 +340,16 @@ class GroupStorageMixin:
             row = conn.execute(sql, params).fetchone()
         return int(row["c"] or 0)
 
+    def count_pending_learned_below(self, confidence: float) -> int:
+        """统计置信度低于阈值的待审批学习词，供 WebUI 待办中心低置信度提醒。"""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS c FROM learned_keywords "
+                "WHERE status='pending' AND confidence < ?",
+                (float(confidence),),
+            ).fetchone()
+        return int(row["c"] or 0)
+
     def set_learned_status(self, keyword_id: int, status: str, now: int) -> Optional[dict]:
         """审批/拒绝一条候选。返回更新后的 {group_id, keyword, category, status} 供重建匹配器。"""
         if status not in ("pending", "approved", "rejected"):
