@@ -11,11 +11,11 @@ from typing import Dict, Iterable, List, Optional
 from astrbot.api import logger
 
 try:
-    from .lexicon_migration import ensure_swear_expansion
+    from .lexicon_migration import ensure_ad_service_rule_boundary, ensure_swear_expansion
     from .moderation_review_storage import ModerationReviewStorageMixin
     from .storage_group import GroupStorageMixin
 except ImportError:  # 允许直接运行 storage.py 的离线迁移/测试脚本
-    from lexicon_migration import ensure_swear_expansion
+    from lexicon_migration import ensure_ad_service_rule_boundary, ensure_swear_expansion
     from moderation_review_storage import ModerationReviewStorageMixin
     from storage_group import GroupStorageMixin
 
@@ -61,6 +61,17 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         except Exception as e:
             # 词库扩展失败不应阻止插件启动；原有 seed 规则仍可继续工作。
             logger.warning(f"[QQGM] 应用辱骂词库扩展失败: {e}")
+        # ad 内置“服务”规则边界修正：避免把“服务器/服务区”误判为广告。
+        # 迁移失败不阻断启动，但保留 warning 便于排查。
+        try:
+            with self._connect() as conn:
+                ad_stats = ensure_ad_service_rule_boundary(conn)
+            if ad_stats.get("updated"):
+                logger.info(
+                    f"[QQGM] 已修正广告规则服务边界: 更新 {ad_stats['updated']} 条"
+                )
+        except Exception as e:
+            logger.warning(f"[QQGM] 修正广告规则服务边界失败: {e}")
         # 清理已下线功能残留的群级覆盖行。失败不阻断启动：残留行本就不再生效。
         try:
             purged = self.purge_group_config_keys(REMOVED_GROUP_CONFIG_KEYS)

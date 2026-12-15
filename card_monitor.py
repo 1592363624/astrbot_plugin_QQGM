@@ -27,9 +27,11 @@ from astrbot.api.event import AstrMessageEvent
 try:
     from .text_obfuscation import extract_obfuscated_url_evidence
     from .link_whitelist import strip_whitelisted_links
+    from . import llm_decision
 except ImportError:
     from text_obfuscation import extract_obfuscated_url_evidence
     from link_whitelist import strip_whitelisted_links
+    import llm_decision
 
 # 链接/店铺特征：命中即违规，直接还原（不经 LLM）。
 # 这是"仅拦链接"宽松模式唯一拦截的东西，所以只放【明确的网址/店铺域名/扫码下单】，
@@ -595,15 +597,31 @@ class CardMonitorMixin:
             m = re.search(r'\{[^{}]*"violation"[^{}]*\}', resp, re.DOTALL) or re.search(r'\{.*\}', resp, re.DOTALL)
             if m:
                 data = _json.loads(m.group())
+                reason = str(data.get("reason", "") or "")
+                # 结论与理由矛盾时保守放行：初筛规则很宽（正常词如“机器人”
+                # “技术交流”都会命中），退回初筛会把正常名片误还原。
+                raw_violation = data.get("violation")
+                if isinstance(raw_violation, bool) and not llm_decision.is_consistent(
+                    affirmative=raw_violation, reason=reason,
+                    affirmative_means="penalty",
+                ):
+                    logger.warning(
+                        f"[QQGM] 名片 LLM 结论与理由矛盾，保守放行: {reason[:200]}"
+                    )
+                    return False
                 normalized = self._normalize_llm_moderation_result(data)
                 if normalized.get("fallback", False):
+                    # 归一化判为不可信：缺字段/布尔异常等解析问题按既有行为
+                    # 回退初筛（调用层故障，不代表模型给出矛盾结论）。
                     return bool(hit_types)
                 return bool(normalized.get("violation", False))
         except Exception as e:
             logger.debug(f"[QQGM] 名片 LLM 审核失败，回退按初筛判定: {e}")
-        # LLM 失败/返回无法解析：回退到初筛结论。
+        # LLM 调用失败/无法解析：维持既有行为按初筛判定。
         # 必须是 bool(hit_types) 而不是 True——否则开了 card_audit_llm_always 时，
         # 初筛没命中的正常名片会因 LLM 不可用被全部误还原。
+        # 注意：这里不能区分"正常词误命中"，故仅用于真正的调用失败路径；
+        # 结果不可信（矛盾/布尔异常）已在上面单独保守放行。
         return bool(hit_types)
 
     async def _restore_card(self, group_id: str, user_id: str, card: str) -> bool:

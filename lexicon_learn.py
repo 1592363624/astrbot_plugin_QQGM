@@ -27,8 +27,10 @@ from astrbot.api import logger
 
 try:
     from .automaton import HybridMatcher
+    from . import llm_decision
 except ImportError:  # 独立加载（单元测试用 spec_from_file_location）时无包上下文
     from automaton import HybridMatcher
+    import llm_decision
 
 # 单群消息缓冲上限（条）；超出后按 FIFO 丢弃最旧，防止内存无界增长。
 # 每轮挖掘取最近 sample_size 条后清空缓冲，故上限贴近样本硬上限即可，
@@ -336,7 +338,22 @@ class LexiconLearnMixin:
             if not m:
                 return False
             data = json.loads(m.group())
-            return bool(data.get("safe_to_ban", False))
+            if not isinstance(data, dict):
+                return False
+            safe, ok = llm_decision.normalize_bool(
+                data.get("safe_to_ban", False), allowed_strings=("true", "yes", "y", "是", "安全")
+            )
+            if not ok:
+                logger.debug(f"[QQGM] 学习词对抗复核布尔异常({keyword})，保守转人工")
+                return False
+            reason = str(data.get("reason", "") or "")
+            # safe_to_ban=True=可安全拦截(penalty方向)，理由若说会误伤则矛盾→保守拒绝。
+            if not llm_decision.is_consistent(
+                affirmative=safe, reason=reason, affirmative_means="penalty"
+            ):
+                logger.debug(f"[QQGM] 学习词对抗复核结果矛盾({keyword})，保守转人工: {reason[:120]}")
+                return False
+            return safe
         except Exception as e:
             logger.debug(f"[QQGM] 学习词对抗复核失败({keyword})，保守转人工: {e}")
             return False

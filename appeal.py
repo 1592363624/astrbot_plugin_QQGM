@@ -23,6 +23,11 @@ from typing import Tuple
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 
+try:
+    from . import llm_decision
+except ImportError:  # 独立加载单元测试兼容路径
+    import llm_decision
+
 
 class AppealMixin:
     APPEAL_MAX_ATTEMPTS = 2
@@ -702,15 +707,22 @@ class AppealMixin:
         except Exception:
             return {"appeal_valid": False, "reason": "复核结果解析失败，维持处罚"}
         raw = data.get("appeal_valid", False)
-        if isinstance(raw, bool):
-            valid = raw
-        elif isinstance(raw, (int, float)):
-            valid = raw != 0
-        elif isinstance(raw, str):
-            valid = raw.strip().lower() in ("true", "1", "yes", "是", "成立", "通过")
-        else:
-            valid = False
-        return {"appeal_valid": valid, "reason": str(data.get("reason", "") or "无理由")}
+        valid, ok = llm_decision.normalize_bool(
+            raw, allowed_strings=("true", "yes", "y", "是", "成立", "通过")
+        )
+        if not ok:
+            # 数字/异常布尔一律视为复核无效，fail-safe 维持处罚。
+            return {"appeal_valid": False, "reason": "复核布尔值异常，维持处罚"}
+        reason = str(data.get("reason", "") or "无理由")
+        # 申诉成立=撤销处罚，对应"不处罚"方向。
+        if not llm_decision.is_consistent(
+            affirmative=valid, reason=reason, affirmative_means="no_penalty"
+        ):
+            logger.warning(
+                f"[QQGM] 申诉复核结果自相矛盾，维持处罚: appeal_valid={valid} reason={reason[:200]}"
+            )
+            return {"appeal_valid": False, "reason": f"复核结果矛盾，维持处罚: {reason}"}
+        return {"appeal_valid": valid, "reason": reason}
 
     async def _fetch_user_context(self, group_id: str, user_id: str, count: int) -> str:
         """抓取某用户在指定群的最近发言（不足则尽量取），格式化为文本。"""

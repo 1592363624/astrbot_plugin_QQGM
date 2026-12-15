@@ -429,7 +429,7 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
         <div class="logo-icon">Q</div>
         <div class="logo-text">
           <span class="logo-title">QQGM</span>
-          <span class="logo-ver" id="logoVer">v1.0.4</span>
+          <span class="logo-ver" id="logoVer">v1.1.4</span>
         </div>
       </div>
       <nav class="sidebar-nav">
@@ -1790,7 +1790,7 @@ async function loadOverview() {
     $('#statUserBlackCount').textContent = d.user_black_list_count != null ? d.user_black_list_count : '--';
     $('#statAdminCount').textContent = d.admin_list_count != null ? d.admin_list_count : '--';
     $('#statTotalLogs').textContent = d.total_logs != null ? d.total_logs : '--';
-    $('#logoVer').textContent = d.version || 'v1.0.4';
+    $('#logoVer').textContent = d.version || 'v1.1.4';
     var banner = $('#disclaimerBanner');
     if (banner) banner.style.display = d.disclaimer_agreed ? 'none' : 'block';
   }

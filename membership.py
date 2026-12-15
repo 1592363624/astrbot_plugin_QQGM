@@ -17,6 +17,11 @@ import time
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 
+try:
+    from . import llm_decision
+except ImportError:  # 独立加载单元测试兼容路径
+    import llm_decision
+
 
 class MembershipMixin:
     JOIN_LLM_ANSWER_MAX_CHARS = 4000
@@ -76,8 +81,21 @@ class MembershipMixin:
                 }
             if decision in ("accept", "reject"):
                 reason = str(result.get("reason", "") or "无理由").strip()[:500]
+                accept = decision == "accept"
+                # 入群 accept=放行(no_penalty)，reject=拒绝(penalty)。
+                # 结论与理由矛盾时转人工，避免自动放人或误拒。
+                if not llm_decision.is_consistent(
+                    affirmative=accept, reason=reason,
+                    affirmative_means="no_penalty",
+                ):
+                    logger.warning(
+                        f"[QQGM] 入群审核结果自相矛盾，转人工: decision={decision} reason={reason[:200]}"
+                    )
+                    return MembershipMixin._manual_join_result(
+                        f"LLM结果矛盾，转人工: {reason}"
+                    )
                 return {
-                    "accept": decision == "accept", "decision": decision,
+                    "accept": accept, "decision": decision,
                     "reason": reason, "fallback": False,
                 }
             return {"accept": None, "reason": "LLM返回决策异常", "fallback": True}
@@ -107,6 +125,15 @@ class MembershipMixin:
             return {"accept": None, "reason": "LLM返回布尔值异常", "fallback": True}
 
         reason = str(result.get("reason", "") or "无理由").strip()[:500]
+        if not llm_decision.is_consistent(
+            affirmative=accept, reason=reason, affirmative_means="no_penalty"
+        ):
+            logger.warning(
+                f"[QQGM] 入群审核旧格式结果自相矛盾，转人工: accept={accept} reason={reason[:200]}"
+            )
+            return MembershipMixin._manual_join_result(
+                f"LLM结果矛盾，转人工: {reason}"
+            )
         return {
             "accept": accept,
             "decision": "accept" if accept else "reject",

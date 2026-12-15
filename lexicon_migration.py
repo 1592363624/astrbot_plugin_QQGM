@@ -313,6 +313,56 @@ def ensure_swear_expansion(conn: sqlite3.Connection, target: int = TARGET_NEW_RU
     }
 
 
+# ad 内置规则旧式写法会把“服务”两字任意命中，误伤“服务器/服务区/服务端”等
+# 技术词。改为带负向预查的边界版本；用 meta 版本键保证已有运行库只迁移一次，
+# 新 seed 库首次导入即为修正版。
+AD_SERVICE_FIX_VERSION = "ad-service-boundary-v1-20261214"
+LEGACY_AD_SERVICE_PATTERN = r"(?:服\s*(?:务费|务)|(?:务)\s*服)"
+FIXED_AD_SERVICE_PATTERN = r"(?:服\s*务(?!器|区|端|器商)|(?:务)\s*服(?!器|区|端))"
+
+
+def ensure_ad_service_rule_boundary(conn: sqlite3.Connection) -> Dict[str, object]:
+    """把宽泛的 ad “服务”规则替换为带边界的版本，幂等。
+
+    只改写与内置旧 pattern 完全一致且无自定义描述的行，避免覆盖用户规则。
+    使用 SAVEPOINT，不要求调用方处于特定事务状态。
+    """
+    _ensure_schema(conn)
+    version_row = conn.execute(
+        "SELECT value FROM meta WHERE key='ad_service_fix_version'"
+    ).fetchone()
+    if version_row and str(version_row[0]) == AD_SERVICE_FIX_VERSION:
+        return {"version": AD_SERVICE_FIX_VERSION, "already_applied": True, "updated": 0}
+
+    savepoint = "ad_service_boundary"
+    conn.execute(f"SAVEPOINT {savepoint}")
+    updated = 0
+    try:
+        cursor = conn.execute(
+            "UPDATE moderation_rules SET pattern=?, "
+            "description=COALESCE(NULLIF(description, ''), 'auto:ad-service-boundary') "
+            "WHERE category='ad' AND pattern=? "
+            "AND (description IS NULL OR description='' "
+            "     OR description LIKE 'auto:ad-service-boundary%')",
+            (FIXED_AD_SERVICE_PATTERN, LEGACY_AD_SERVICE_PATTERN),
+        )
+        updated = max(0, int(cursor.rowcount or 0))
+        conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES('ad_service_fix_version', ?)",
+            (AD_SERVICE_FIX_VERSION,),
+        )
+        conn.execute(f"RELEASE {savepoint}")
+    except Exception:
+        conn.execute(f"ROLLBACK TO {savepoint}")
+        conn.execute(f"RELEASE {savepoint}")
+        raise
+    return {
+        "version": AD_SERVICE_FIX_VERSION,
+        "already_applied": False,
+        "updated": updated,
+    }
+
+
 def _database_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
