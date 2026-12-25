@@ -52,7 +52,18 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
 @media(max-width:860px){.nav-badge{display:none}}
 .todo-row-low td{background:rgba(207,34,46,.05)}
 [data-theme="dark"] .todo-row-low td{background:rgba(248,81,73,.08)}
-.todo-check{width:14px;height:14px;cursor:pointer}
+.todo-check{width:15px;height:15px;cursor:pointer;accent-color:var(--primary);vertical-align:middle;margin:0}
+.todo-check-cell,.todo-check-label{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;padding-left:8px!important}
+.todo-check-cell:hover{background:var(--primary-light)}
+.todo-row-selected td,.todo-suggestion-row.todo-row-selected{background:var(--primary-light)!important}
+[data-theme="dark"] .todo-row-selected td,[data-theme="dark"] .todo-suggestion-row.todo-row-selected{background:rgba(88,166,255,.14)!important}
+.todo-painting,.todo-painting *{user-select:none!important;-webkit-user-select:none!important;cursor:crosshair!important}
+.todo-sel-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.todo-sel-count{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.btn[disabled]{opacity:.45;cursor:not-allowed;pointer-events:none}
+.todo-suggestion-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.todo-suggestion-row:last-child{border-bottom:none}
+.todo-suggestion-row .setting-info{flex:1;min-width:0}
 .sidebar-footer{padding:12px 16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
 .sidebar-footer-row{display:flex;align-items:center;gap:8px}
 .status-dot{width:8px;height:8px;border-radius:50%;background:var(--success);flex-shrink:0;animation:pulse 2s infinite}
@@ -876,26 +887,53 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
         <div class="card">
           <div class="card-header">
             <h2>待审批学习词</h2>
-            <div class="header-actions">
-              <button class="btn btn-outline btn-sm" id="btnTodoRejectSelected">批量拒绝选中</button>
+            <div class="header-actions todo-sel-bar" data-todo-bar="learn">
+              <span class="todo-sel-count" data-todo-count>已选 0 项</span>
+              <button class="btn btn-primary btn-sm" data-todo-batch="learn-approve" disabled>批量通过</button>
+              <button class="btn btn-outline btn-sm" data-todo-batch="learn-reject" disabled>批量拒绝</button>
+              <button class="btn btn-danger btn-sm" data-todo-batch="learn-delete" disabled>批量删除</button>
             </div>
           </div>
-          <div class="log-container" id="todoLearnList"><p class="empty">加载中...</p></div>
+          <div class="log-container" id="todoLearnList" data-todo-list="learn"><p class="empty">加载中...</p></div>
         </div>
 
         <div class="card">
-          <div class="card-header"><h2>待审核加群申请</h2><span class="rules-subtle">内存登记，插件重启后清空；有效期 24 小时</span></div>
-          <div class="log-container" id="todoJoinList"><p class="empty">加载中...</p></div>
+          <div class="card-header">
+            <h2>待审核加群申请</h2>
+            <div class="header-actions todo-sel-bar" data-todo-bar="join">
+              <span class="rules-subtle">内存登记，插件重启后清空；有效期 24 小时</span>
+              <span class="todo-sel-count" data-todo-count>已选 0 项</span>
+              <button class="btn btn-primary btn-sm" data-todo-batch="join-approve" disabled>批量通过</button>
+              <button class="btn btn-outline btn-sm" data-todo-batch="join-reject" disabled>批量拒绝</button>
+            </div>
+          </div>
+          <div class="log-container" id="todoJoinList" data-todo-list="join"><p class="empty">加载中...</p></div>
         </div>
 
         <div class="card">
-          <div class="card-header"><h2>待确认的审核修正规则</h2><button class="btn btn-ghost btn-sm" id="btnTodoRunReview">立即复盘</button></div>
-          <div class="log-container" id="todoSuggestionList"><p class="empty">加载中...</p></div>
+          <div class="card-header">
+            <h2>待确认的审核修正规则</h2>
+            <div class="header-actions todo-sel-bar" data-todo-bar="suggestion">
+              <label class="todo-check-label" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-secondary)"><input type="checkbox" class="todo-check todo-check-all" data-todo-all="suggestion"> 全选</label>
+              <span class="todo-sel-count" data-todo-count>已选 0 项</span>
+              <button class="btn btn-primary btn-sm" data-todo-batch="suggestion-apply" disabled>批量应用</button>
+              <button class="btn btn-outline btn-sm" data-todo-batch="suggestion-reject" disabled>批量拒绝</button>
+              <button class="btn btn-ghost btn-sm" id="btnTodoRunReview">立即复盘</button>
+            </div>
+          </div>
+          <div class="log-container" id="todoSuggestionList" data-todo-list="suggestion"><p class="empty">加载中...</p></div>
         </div>
 
         <div class="card">
-          <div class="card-header"><h2>待复盘误判样本</h2></div>
-          <div class="log-container" id="todoFeedbackList"><p class="empty">加载中...</p></div>
+          <div class="card-header">
+            <h2>待复盘误判样本</h2>
+            <div class="header-actions todo-sel-bar" data-todo-bar="feedback">
+              <span class="todo-sel-count" data-todo-count>已选 0 项</span>
+              <button class="btn btn-outline btn-sm" data-todo-batch="feedback-confirm" disabled>批量确认违规</button>
+              <button class="btn btn-ghost btn-sm" data-todo-batch="feedback-clear" disabled>批量清除标记</button>
+            </div>
+          </div>
+          <div class="log-container" id="todoFeedbackList" data-todo-list="feedback"><p class="empty">加载中...</p></div>
         </div>
 
         <div class="card">
@@ -1886,7 +1924,7 @@ function loadTodoPage() {
   var line = $('#todoOverviewLine');
   if (line) {
     var low = Math.round(todoLowThreshold() * 100);
-    line.textContent = '这里汇总所有需要人工处理的队列；学习词置信度低于 ' + low + '% 会标红，通过前需二次确认。';
+    line.textContent = '这里汇总所有需要人工处理的队列；学习词置信度低于 ' + low + '% 会标红，通过前需二次确认。按住勾选框上下拖动可连续刷选，Shift+点击可选中一段。';
   }
   loadTodoLearn();
   loadTodoJoin();
@@ -1896,25 +1934,31 @@ function loadTodoPage() {
   loadTodoSummary();
 }
 
+function todoRenderBox(box, html) {
+  if (!box) return;
+  box.innerHTML = html;
+  todoSyncBar(box);
+}
+
 async function loadTodoLearn() {
   var epoch = beginLoad('todo-learn');
   var box = $('#todoLearnList');
   if (!box) return;
-  box.innerHTML = '<p class="empty">加载中...</p>';
+  todoRenderBox(box, '<p class="empty">加载中...</p>');
   var list = arrayPayload(await safeGet('lexicon_learn/candidates', { status: 'pending', limit: 300 }), '待审批学习词');
   if (!isCurrentLoad('todo-learn', epoch)) return;
-  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
-  if (!list.length) { box.innerHTML = '<p class="empty">暂无待审批学习词</p>'; return; }
+  if (isApiError(list)) { todoRenderBox(box, '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'); return; }
+  if (!list.length) { todoRenderBox(box, '<p class="empty">暂无待审批学习词</p>'); return; }
   var low = todoLowThreshold();
-  box.innerHTML = '<table class="log-table"><thead><tr><th style="width:28px"></th><th>关键词</th><th>类别</th><th>置信度</th><th>次数</th><th>群号</th><th>理由/样例</th><th>操作</th></tr></thead><tbody>' +
+  todoRenderBox(box, '<table class="log-table"><thead><tr><th class="todo-check-cell" style="width:30px"><input type="checkbox" class="todo-check todo-check-all" data-todo-all="learn" title="全选/取消全选"></th><th>关键词</th><th>类别</th><th>置信度</th><th>次数</th><th>群号</th><th>理由/样例</th><th>操作</th></tr></thead><tbody>' +
     list.map(function(r) {
       var conf = (r.confidence != null) ? Number(r.confidence) : 0;
       var isLow = conf < low;
       var cat = r.category === 'swear'
         ? '<span class="badge badge-danger">辱骂</span>'
         : '<span class="badge badge-warning">广告</span>';
-      return '<tr class="' + (isLow ? 'todo-row-low' : '') + '">' +
-        '<td><input type="checkbox" class="todo-check todo-learn-ck" data-id="' + escAttr(String(r.id)) + '"></td>' +
+      return '<tr data-todo-row class="' + (isLow ? 'todo-row-low' : '') + '">' +
+        '<td class="todo-check-cell"><input type="checkbox" class="todo-check todo-learn-ck" data-id="' + escAttr(String(r.id)) + '" data-todo-conf="' + conf + '"></td>' +
         '<td><b>' + esc(r.keyword) + '</b>' + (isLow ? ' <span class="badge badge-danger">低置信度</span>' : '') + '</td>' +
         '<td>' + cat + '</td>' +
         '<td>' + (r.confidence != null ? Math.round(conf * 100) + '%' : '--') + '</td>' +
@@ -1926,24 +1970,26 @@ async function loadTodoLearn() {
         '<button class="btn btn-outline btn-sm" data-todo-act="learn-reject" data-todo-id="' + escAttr(String(r.id)) + '">拒绝</button> ' +
         '<button class="btn btn-danger btn-sm" data-todo-act="learn-delete" data-todo-id="' + escAttr(String(r.id)) + '">删除</button>' +
         '</td></tr>';
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table>');
 }
 
 async function loadTodoJoin() {
   var epoch = beginLoad('todo-join');
   var box = $('#todoJoinList');
   if (!box) return;
-  box.innerHTML = '<p class="empty">加载中...</p>';
+  todoRenderBox(box, '<p class="empty">加载中...</p>');
   var list = arrayPayload(await safeGet('join_review/pending'), '待审核加群申请');
   if (!isCurrentLoad('todo-join', epoch)) return;
-  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
-  if (!list.length) { box.innerHTML = '<p class="empty">暂无待审核加群申请</p>'; return; }
-  box.innerHTML = '<table class="log-table"><thead><tr><th>申请时间</th><th>群号</th><th>申请人</th><th>验证信息</th><th>操作</th></tr></thead><tbody>' +
+  if (isApiError(list)) { todoRenderBox(box, '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'); return; }
+  if (!list.length) { todoRenderBox(box, '<p class="empty">暂无待审核加群申请</p>'); return; }
+  todoRenderBox(box, '<table class="log-table"><thead><tr><th class="todo-check-cell" style="width:30px"><input type="checkbox" class="todo-check todo-check-all" data-todo-all="join" title="全选/取消全选"></th><th>申请时间</th><th>群号</th><th>申请人</th><th>验证信息</th><th>操作</th></tr></thead><tbody>' +
     list.map(function(item) {
       var verify = item.question
         ? ('问题: ' + item.question + '；答案: ' + (item.answer || '无'))
         : (item.comment || '无');
-      return '<tr><td>' + fmtTime(item.ts) + '</td>' +
+      return '<tr data-todo-row>' +
+        '<td class="todo-check-cell"><input type="checkbox" class="todo-check todo-join-ck" data-group="' + escAttr(item.group_id) + '" data-msg="' + escAttr(item.message_id) + '"></td>' +
+        '<td>' + fmtTime(item.ts) + '</td>' +
         '<td>' + esc(item.group_id) + '</td>' +
         '<td>' + esc(item.user_id) + '</td>' +
         '<td style="max-width:320px">' + esc(verify) + '</td>' +
@@ -1951,21 +1997,23 @@ async function loadTodoJoin() {
         '<button class="btn btn-primary btn-sm" data-todo-act="join-approve" data-todo-group="' + escAttr(item.group_id) + '" data-todo-msg="' + escAttr(item.message_id) + '">通过</button> ' +
         '<button class="btn btn-danger btn-sm" data-todo-act="join-reject" data-todo-group="' + escAttr(item.group_id) + '" data-todo-msg="' + escAttr(item.message_id) + '">拒绝</button>' +
         '</td></tr>';
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table>');
 }
 
 async function loadTodoSuggestions() {
   var epoch = beginLoad('todo-suggestions');
   var box = $('#todoSuggestionList');
   if (!box) return;
-  box.innerHTML = '<p class="empty">加载中...</p>';
+  todoRenderBox(box, '<p class="empty">加载中...</p>');
   var list = arrayPayload(await safeGet('moderation_review/suggestions', { limit: 100 }), '修正规则候选');
   if (!isCurrentLoad('todo-suggestions', epoch)) return;
-  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  if (isApiError(list)) { todoRenderBox(box, '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'); return; }
   var pending = list.filter(function(item) { return item.status === 'pending'; });
-  if (!pending.length) { box.innerHTML = '<p class="empty">暂无待确认的修正规则</p>'; return; }
-  box.innerHTML = pending.map(function(item) {
-    return '<div class="setting-item" style="align-items:flex-start"><div class="setting-info" style="max-width:none">' +
+  if (!pending.length) { todoRenderBox(box, '<p class="empty">暂无待确认的修正规则</p>'); return; }
+  todoRenderBox(box, pending.map(function(item) {
+    return '<div class="todo-suggestion-row" data-todo-row>' +
+      '<div class="todo-check-label"><input type="checkbox" class="todo-check todo-suggestion-ck" data-id="' + escAttr(String(item.id)) + '"></div>' +
+      '<div class="setting-info" style="max-width:none">' +
       '<div class="setting-label">候选 #' + item.id + ' · ' + (item.sample_count || 0) + ' 条误判样本</div>' +
       '<div class="setting-desc" style="margin-top:5px">' + esc(item.summary || '') + '</div>' +
       '<pre style="white-space:pre-wrap;word-break:break-word;margin:8px 0 0;color:var(--text-primary);font-size:12px">' + esc(item.suggested_guidance || '') + '</pre></div>' +
@@ -1973,22 +2021,24 @@ async function loadTodoSuggestions() {
       '<button class="btn btn-primary btn-sm" data-todo-act="suggestion-apply" data-todo-id="' + escAttr(String(item.id)) + '">应用</button>' +
       '<button class="btn btn-ghost btn-sm" data-todo-act="suggestion-reject" data-todo-id="' + escAttr(String(item.id)) + '">拒绝</button>' +
       '</div></div>';
-  }).join('');
+  }).join(''));
 }
 
 async function loadTodoFeedback() {
   var epoch = beginLoad('todo-feedback');
   var box = $('#todoFeedbackList');
   if (!box) return;
-  box.innerHTML = '<p class="empty">加载中...</p>';
+  todoRenderBox(box, '<p class="empty">加载中...</p>');
   var list = arrayPayload(await safeGet('moderation_review/feedback', { verdict: 'false_positive', limit: 300 }), '待复盘误判');
   if (!isCurrentLoad('todo-feedback', epoch)) return;
-  if (isApiError(list)) { box.innerHTML = '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'; return; }
+  if (isApiError(list)) { todoRenderBox(box, '<p class="empty">加载失败：' + esc(list.message || '') + '</p>'); return; }
   var pending = list.filter(function(item) { return item.review_status === 'pending'; });
-  if (!pending.length) { box.innerHTML = '<p class="empty">暂无待复盘误判</p>'; return; }
-  box.innerHTML = '<table class="log-table"><thead><tr><th>时间</th><th>群号</th><th>用户</th><th>消息</th><th>处罚</th><th>原判定理由</th><th>操作</th></tr></thead><tbody>' +
+  if (!pending.length) { todoRenderBox(box, '<p class="empty">暂无待复盘误判</p>'); return; }
+  todoRenderBox(box, '<table class="log-table"><thead><tr><th class="todo-check-cell" style="width:30px"><input type="checkbox" class="todo-check todo-check-all" data-todo-all="feedback" title="全选/取消全选"></th><th>时间</th><th>群号</th><th>用户</th><th>消息</th><th>处罚</th><th>原判定理由</th><th>操作</th></tr></thead><tbody>' +
     pending.map(function(item) {
-      return '<tr><td>' + fmtTime(item.created_at) + '</td>' +
+      return '<tr data-todo-row>' +
+        '<td class="todo-check-cell"><input type="checkbox" class="todo-check todo-feedback-ck" data-log="' + escAttr(String(item.log_id)) + '"></td>' +
+        '<td>' + fmtTime(item.created_at) + '</td>' +
         '<td>' + esc(item.group_id) + '</td>' +
         '<td>' + esc(item.user_name) + '<br><span style="font-size:10px;color:var(--text-muted)">' + esc(item.user_id) + '</span></td>' +
         '<td style="max-width:260px">' + esc((item.msg_text || '').slice(0, 80)) + '</td>' +
@@ -1998,7 +2048,7 @@ async function loadTodoFeedback() {
         '<button class="btn btn-outline btn-sm" data-todo-act="feedback-confirm" data-todo-log="' + escAttr(String(item.log_id)) + '">确认违规</button> ' +
         '<button class="btn btn-ghost btn-sm" data-todo-act="feedback-clear" data-todo-log="' + escAttr(String(item.log_id)) + '">清除标记</button>' +
         '</td></tr>';
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table>');
 }
 
 async function loadTodoAppeals() {
@@ -2084,25 +2134,308 @@ async function handleTodoAction(act, btn) {
   }
 }
 
+/* 待办中心多选：点击切换、按住勾选框上下拖动刷选、Shift+点击选区、表头全选 */
+var TODO_PAINT = null;
+var TODO_ANCHOR = null;
+var TODO_SUPPRESS_CLICK = false;
+var TODO_BATCH_BUSY = false;
+
+function todoChecks(container) {
+  return container ? $$('.todo-check:not(.todo-check-all)', container) : [];
+}
+function todoSelectedChecks(container) {
+  return todoChecks(container).filter(function(ck) { return ck.checked; });
+}
+function todoSetCheck(ck, checked) {
+  if (!ck || ck.checked === checked) return false;
+  ck.checked = checked;
+  var row = ck.closest ? ck.closest('[data-todo-row]') : null;
+  if (row) row.classList.toggle('todo-row-selected', checked);
+  return true;
+}
+function todoSyncBar(container) {
+  if (!container) return;
+  var key = container.getAttribute('data-todo-list');
+  var bar = $('#tab-todo [data-todo-bar="' + key + '"]');
+  var checks = todoChecks(container);
+  var checked = checks.filter(function(ck) { return ck.checked; }).length;
+  if (bar) {
+    var countEl = $('[data-todo-count]', bar);
+    if (countEl) countEl.textContent = '已选 ' + checked + ' 项';
+    $$('[data-todo-batch]', bar).forEach(function(b) { b.disabled = checked === 0 || TODO_BATCH_BUSY; });
+  }
+  var all = $('.todo-check-all', container);
+  if (all) {
+    all.checked = checks.length > 0 && checked === checks.length;
+    all.indeterminate = checked > 0 && checked < checks.length;
+  }
+}
+function todoPaintAt(x, y, state, container) {
+  var el = document.elementFromPoint(x, y);
+  var row = el && el.closest ? el.closest('[data-todo-row]') : null;
+  if (!row || !container.contains(row)) return;
+  var ck = $('.todo-check', row);
+  if (todoSetCheck(ck, state)) todoSyncBar(container);
+}
+function todoPaintLine(x0, y0, x1, y1, state, container) {
+  var dist = Math.hypot(x1 - x0, y1 - y0);
+  var steps = Math.max(1, Math.min(80, Math.ceil(dist / 10)));
+  for (var i = 1; i <= steps; i++) {
+    var t = i / steps;
+    todoPaintAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, state, container);
+  }
+}
+function todoStartAutoScroll() {
+  var scroller = $('.main-content');
+  if (!scroller) return;
+  var step = function() {
+    if (!TODO_PAINT) return;
+    var rect = scroller.getBoundingClientRect();
+    var y = TODO_PAINT.lastY;
+    var edge = 48;
+    var speed = 0;
+    if (y < rect.top + edge) speed = -Math.ceil((rect.top + edge - y) / 3);
+    else if (y > rect.bottom - edge) speed = Math.ceil((y - (rect.bottom - edge)) / 3);
+    if (speed) {
+      var before = scroller.scrollTop;
+      scroller.scrollTop += speed;
+      if (scroller.scrollTop !== before) {
+        todoPaintAt(TODO_PAINT.lastX, TODO_PAINT.lastY, TODO_PAINT.state, TODO_PAINT.container);
+      }
+    }
+    TODO_PAINT.raf = requestAnimationFrame(step);
+  };
+  TODO_PAINT.raf = requestAnimationFrame(step);
+}
+function todoEndPaint() {
+  if (!TODO_PAINT) return;
+  if (TODO_PAINT.raf) cancelAnimationFrame(TODO_PAINT.raf);
+  TODO_PAINT = null;
+  document.body.classList.remove('todo-painting');
+  setTimeout(function() { TODO_SUPPRESS_CLICK = false; }, 0);
+}
+function initTodoSelection() {
+  var panel = document.getElementById('tab-todo');
+  if (!panel) return;
+  panel.addEventListener('pointerdown', function(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var handle = e.target.closest ? e.target.closest('.todo-check-cell, .todo-check-label') : null;
+    if (!handle) return;
+    var row = handle.closest('[data-todo-row]');
+    var container = row && row.closest('[data-todo-list]');
+    if (!container) return;
+    var ck = $('.todo-check', row);
+    if (!ck) return;
+    e.preventDefault();
+    TODO_SUPPRESS_CLICK = true;
+    var state = !ck.checked;
+    if (e.shiftKey && TODO_ANCHOR && TODO_ANCHOR.container === container) {
+      var rows = $$('[data-todo-row]', container);
+      var i1 = rows.indexOf(TODO_ANCHOR.row);
+      var i2 = rows.indexOf(row);
+      if (i1 >= 0 && i2 >= 0) {
+        for (var i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+          todoSetCheck($('.todo-check', rows[i]), state);
+        }
+        todoSyncBar(container);
+        return;
+      }
+    }
+    todoSetCheck(ck, state);
+    todoSyncBar(container);
+    TODO_ANCHOR = { container: container, row: row };
+    TODO_PAINT = {
+      container: container, state: state, pointerId: e.pointerId,
+      lastX: e.clientX, lastY: e.clientY, raf: null
+    };
+    document.body.classList.add('todo-painting');
+    todoStartAutoScroll();
+  });
+  panel.addEventListener('change', function(e) {
+    var ck = e.target;
+    if (!ck || !ck.classList || !ck.classList.contains('todo-check')) return;
+    var container = ck.closest('[data-todo-list]');
+    if (!container) return;
+    if (ck.classList.contains('todo-check-all')) {
+      todoChecks(container).forEach(function(c) { todoSetCheck(c, ck.checked); });
+      todoSyncBar(container);
+      return;
+    }
+    var row = ck.closest('[data-todo-row]');
+    if (row) row.classList.toggle('todo-row-selected', ck.checked);
+    TODO_ANCHOR = { container: container, row: row };
+    todoSyncBar(container);
+  });
+  panel.addEventListener('click', function(e) {
+    if (TODO_SUPPRESS_CLICK && e.target.closest && e.target.closest('.todo-check-cell, .todo-check-label')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  document.addEventListener('pointermove', function(e) {
+    if (!TODO_PAINT || (e.pointerId != null && e.pointerId !== TODO_PAINT.pointerId)) return;
+    todoPaintLine(TODO_PAINT.lastX, TODO_PAINT.lastY, e.clientX, e.clientY, TODO_PAINT.state, TODO_PAINT.container);
+    TODO_PAINT.lastX = e.clientX;
+    TODO_PAINT.lastY = e.clientY;
+  }, { passive: true });
+  ['pointerup', 'pointercancel', 'blur'].forEach(function(ev) {
+    (ev === 'blur' ? window : document).addEventListener(ev, function(e) {
+      if (ev !== 'blur' && e.pointerId != null && TODO_PAINT && e.pointerId !== TODO_PAINT.pointerId) return;
+      todoEndPaint();
+    });
+  });
+}
+
+async function runTodoBatchRequest(path, bodies, successLabel, errorLabel, btn) {
+  if (TODO_BATCH_BUSY) return false;
+  TODO_BATCH_BUSY = true;
+  var original = btn ? btn.textContent : '';
+  if (btn) btn.disabled = true;
+  var ok = 0, fail = 0;
+  try {
+    for (var i = 0; i < bodies.length; i++) {
+      if (btn) btn.textContent = '处理中 ' + (i + 1) + '/' + bodies.length;
+      var r = await safePost(path, bodies[i]);
+      if (apiCallFailed(r)) fail++;
+      else ok++;
+    }
+  } finally {
+    if (btn) btn.textContent = original;
+    TODO_BATCH_BUSY = false;
+  }
+  if (ok) toast(successLabel + ' ' + ok + ' 项' + (fail ? '，失败 ' + fail + ' 项' : ''), fail ? 'error' : 'success');
+  else toast(errorLabel || '批量操作失败', 'error');
+  return ok > 0;
+}
+
+async function handleTodoBatch(action, btn) {
+  if (TODO_BATCH_BUSY) return;
+  var group = action.split('-')[0];
+  var container = $('#todo' + group.charAt(0).toUpperCase() + group.slice(1) + 'List');
+  var cks = todoSelectedChecks(container);
+  if (!cks.length) { toast('请先勾选要处理的条目', 'error'); return; }
+  var n = cks.length;
+  var idBodies = cks.map(function(ck) { return { id: ck.getAttribute('data-id') }; });
+  var plan = null;
+  if (action === 'learn-approve') {
+    var low = todoLowThreshold();
+    var lowCnt = cks.filter(function(ck) {
+      var conf = parseFloat(ck.getAttribute('data-todo-conf'));
+      return !isNaN(conf) && conf < low;
+    }).length;
+    plan = {
+      path: 'lexicon_learn/approve', bodies: idBodies,
+      success: '已通过学习词', error: '批量通过失败',
+      confirm: {
+        title: lowCnt ? '批量通过（含低置信度）' : '批量通过学习词',
+        body: '将通过学习选中的 <b>' + n + '</b> 个候选词，通过后会参与该群消息初筛并触发 AI 复核。' +
+          (lowCnt ? '其中 <b>' + lowCnt + '</b> 个置信度低于 ' + Math.round(low * 100) + '%，可能误伤正常聊天。' : '') + '确认？',
+        okText: '批量通过', danger: lowCnt > 0
+      }
+    };
+  } else if (action === 'learn-reject') {
+    plan = {
+      path: 'lexicon_learn/reject', bodies: idBodies,
+      success: '已拒绝学习词', error: '批量拒绝失败',
+      confirm: {
+        title: '批量拒绝学习词',
+        body: '将拒绝选中的 <b>' + n + '</b> 个候选词，拒绝后不会再被重复挖掘提审。确认？',
+        okText: '批量拒绝', danger: true
+      }
+    };
+  } else if (action === 'learn-delete') {
+    plan = {
+      path: 'lexicon_learn/delete', bodies: idBodies,
+      success: '已删除学习词', error: '批量删除失败',
+      confirm: {
+        title: '批量删除学习词',
+        body: '将删除选中的 <b>' + n + '</b> 个候选词；删除后下次被挖到会重新作为待审批候选出现。确认？',
+        okText: '批量删除', danger: true
+      }
+    };
+  } else if (action === 'join-approve' || action === 'join-reject') {
+    var approve = action === 'join-approve';
+    var joinBodies = cks.map(function(ck) {
+      return { group_id: ck.getAttribute('data-group'), message_id: ck.getAttribute('data-msg'), approve: approve };
+    });
+    plan = {
+      path: 'join_review/decide', bodies: joinBodies,
+      success: approve ? '已通过加群申请' : '已拒绝加群申请',
+      error: approve ? '批量通过失败' : '批量拒绝失败',
+      confirm: approve
+        ? { title: '批量通过加群申请', body: '确认通过选中的 <b>' + n + '</b> 条加群申请？通过后申请人会立即入群。', okText: '批量通过' }
+        : null
+    };
+    if (!approve) {
+      var reason = await promptModal({
+        title: '批量拒绝加群申请',
+        label: '拒绝理由（可留空，会写入这 ' + n + ' 条审核记录）',
+        placeholder: '例如：验证信息与群主题无关',
+        okText: '批量拒绝'
+      });
+      if (reason === null) return;
+      joinBodies.forEach(function(body) { body.reason = reason; });
+    }
+  } else if (action === 'suggestion-apply') {
+    plan = {
+      path: 'moderation_review/suggestions/apply', bodies: idBodies,
+      success: '已应用修正规则', error: '批量应用失败',
+      confirm: {
+        title: '批量应用修正规则',
+        body: '将应用选中的 <b>' + n + '</b> 条修正规则，应用后立即参与消息审核，并保留回滚记录。确认？',
+        okText: '批量应用'
+      }
+    };
+  } else if (action === 'suggestion-reject') {
+    plan = {
+      path: 'moderation_review/suggestions/reject', bodies: idBodies,
+      success: '已拒绝修正规则', error: '批量拒绝失败',
+      confirm: {
+        title: '批量拒绝修正规则',
+        body: '将拒绝选中的 <b>' + n + '</b> 条候选规则。确认？',
+        okText: '批量拒绝'
+      }
+    };
+  } else if (action === 'feedback-confirm' || action === 'feedback-clear') {
+    var confirmViolation = action === 'feedback-confirm';
+    plan = {
+      path: 'moderation_review/feedback/mark',
+      bodies: cks.map(function(ck) {
+        return { log_id: ck.getAttribute('data-log'), verdict: confirmViolation ? 'confirmed_violation' : 'clear' };
+      }),
+      success: confirmViolation ? '已确认违规' : '已清除标记',
+      error: confirmViolation ? '批量确认失败' : '批量清除失败',
+      confirm: {
+        title: confirmViolation ? '批量确认违规' : '批量清除误判标记',
+        body: confirmViolation
+          ? '将选中的 <b>' + n + '</b> 条误判样本标记为「确认违规」。确认？'
+          : '将清除选中的 <b>' + n + '</b> 条样本的误判标记。确认？',
+        okText: confirmViolation ? '批量确认' : '批量清除'
+      }
+    };
+  }
+  if (!plan) return;
+  if (plan.confirm && !await confirmModal(plan.confirm)) return;
+  var ok = await runTodoBatchRequest(plan.path, plan.bodies, plan.success, plan.error, btn);
+  if (ok) loadTodoPage();
+  else todoSyncBar(container);
+}
+
 function initTodoPanel() {
   var panel = document.getElementById('tab-todo');
   if (panel) {
     panel.addEventListener('click', function(e) {
+      var batchBtn = e.target.closest ? e.target.closest('[data-todo-batch]') : null;
+      if (batchBtn) { handleTodoBatch(batchBtn.getAttribute('data-todo-batch'), batchBtn); return; }
       var btn = e.target.closest ? e.target.closest('[data-todo-act]') : null;
       if (!btn) return;
       handleTodoAction(btn.getAttribute('data-todo-act'), btn);
     });
   }
+  initTodoSelection();
   var bindClick = function(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
   bindClick('btnRefreshTodo', loadTodoPage);
   bindClick('btnTodoGo', function() { switchTab('todo'); });
-  bindClick('btnTodoRejectSelected', async function() {
-    var ids = $$('.todo-learn-ck:checked', $('#todoLearnList')).map(function(ck) { return ck.getAttribute('data-id'); });
-    if (!ids.length) { toast('请先勾选要拒绝的学习词', 'error'); return; }
-    if (!await confirmModal({ title: '批量拒绝学习词', body: '将拒绝选中的 <b>' + ids.length + '</b> 个候选词，拒绝后不会再被重复挖掘提审。确认？', okText: '批量拒绝', danger: true })) return;
-    var ok = await postManyOrToast(ids, 'lexicon_learn/reject', 'id', '已拒绝选中词', '批量拒绝失败');
-    if (ok) loadTodoPage();
-  });
   bindClick('btnTodoRunReview', async function() {
     if (!await confirmModal({ title: '立即复盘', body: '将基于待复盘误判样本生成修正规则候选，可能需要一点时间。', okText: '开始复盘' })) return;
     var res = await safePost('moderation_review/run', {}, 120000);
