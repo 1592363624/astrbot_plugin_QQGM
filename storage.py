@@ -32,6 +32,10 @@ REMOVED_GROUP_CONFIG_KEYS = (
 
 
 class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
+    # 首次播种标记（meta 表）：写入后不再自动从内置 lexicon.db 导入词库/规则，
+    # 用户手动清空后重启也不会被回灌。
+    _SEED_LEXICON_META_KEY = "seed_lexicon_imported"
+    _SEED_RULES_META_KEY = "seed_rules_imported"
     # 持久化层统一使用 SQLite。_connect() 是 contextmanager，进入时创建连接并开启 WAL，退出时自动关闭。
     # 审核日志按 message_id + group_id + user_id + time 组合键去重。
     # seed_lexicon_db 是发布时打包进插件的内置词库，只在首次初始化时复制到 data 目录。
@@ -44,10 +48,14 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
 
     def initialize(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
+        # 是否首次初始化：本次初始化前运行库文件不存在或为空。
+        # 种子词库/种子规则只在首次初始化时导入一次，之后即使用户手动清空也不回灌，
+        # 因此必须把「是否首次」的判定放在 _create_tables 建库之前。
+        fresh_install = not (self.db_path.exists() and self.db_path.stat().st_size > 0)
         with self._connect() as conn:
             self._create_tables(conn)
-        self._ensure_seed_lexicon()
-        self._ensure_seed_rules()
+        self._ensure_seed_lexicon(fresh_install=fresh_install)
+        self._ensure_seed_rules(fresh_install=fresh_install)
         # 词库扩展使用 meta 版本键幂等执行：新安装会导入 seed，已有运行库
         # 也会补齐新增辱骂变体，不再依赖 moderation_rules 为空这一旧条件。
         try:
@@ -160,8 +168,14 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             "msg_preview TEXT, "
             "action TEXT, "
             "reason TEXT, "
-            "image_urls TEXT"
+            "image_urls TEXT, "
+            # 本次处罚实际禁言的秒数：-1=永久禁言，0=未禁言或旧日志未记录，
+            # 用于「标记误判后撤销处罚」判断禁言是否仍在生效
+            "mute_seconds INTEGER NOT NULL DEFAULT 0"
             ")"
+        )
+        SQLiteStorage._ensure_column(
+            conn, "moderation_logs", "mute_seconds", "INTEGER NOT NULL DEFAULT 0"
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_ts ON moderation_logs(ts)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_group ON moderation_logs(group_id)")
@@ -363,20 +377,38 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         conn.execute("CREATE INDEX IF NOT EXISTS idx_learned_group_status ON learned_keywords(group_id, status)")
         conn.commit()
 
-    def _ensure_seed_lexicon(self) -> None:
-        # 先 count 再读文件：已有词条则跳过，避免每次启动都重复打开 seed DB。
-        if self.count_lexicon_keywords() > 0:
+    def _ensure_seed_lexicon(self, fresh_install: bool = True) -> None:
+        """内置词库（lexicon.db）只在首次初始化时导入一次。
+
+        以 meta 标记记录「已做过首次播种判定」，之后无论运行库关键词数量是否为 0
+        都直接跳过：用户手动清空全部词库后，重启插件不会再被自动灌回。
+        升级自旧版本的已有运行库没有该标记，旧版本首次初始化时已导入过种子，
+        因此只补记标记、不再导入，避免把用户已删除的词库重新导入。
+        """
+        if self.get_meta(self._SEED_LEXICON_META_KEY, "") == "1":
+            return
+        if not fresh_install:
+            # 非首次初始化 = 已有运行库（含从旧版本升级上来的库），补记标记即可
+            self.set_meta(self._SEED_LEXICON_META_KEY, "1")
             return
         if self.seed_lexicon_db_path.exists():
             imported = self.import_lexicon_db(self.seed_lexicon_db_path)
             if imported:
                 logger.info(f"[QQGM] 已从 lexicon.db 导入词库: {imported} 条")
+        else:
+            logger.debug("[QQGM] 未找到内置 lexicon.db，跳过首次词库导入")
+        # 首次判定即落标记：即便种子文件缺失，也不在后续启动时反复尝试导入
+        self.set_meta(self._SEED_LEXICON_META_KEY, "1")
 
-    def _ensure_seed_rules(self) -> None:
-        # 从内置 lexicon.db 读取 moderation_rules 表导入到运行库，已有则跳过。
-        if self.count_moderation_rules() > 0:
+    def _ensure_seed_rules(self, fresh_install: bool = True) -> None:
+        """内置正则规则与词库一致，只在首次初始化时从 lexicon.db 导入一次。"""
+        if self.get_meta(self._SEED_RULES_META_KEY, "") == "1":
+            return
+        if not fresh_install:
+            self.set_meta(self._SEED_RULES_META_KEY, "1")
             return
         if not self.seed_lexicon_db_path.exists():
+            self.set_meta(self._SEED_RULES_META_KEY, "1")
             return
         try:
             with closing(sqlite3.connect(str(self.seed_lexicon_db_path))) as seed:
@@ -385,6 +417,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                     "SELECT category, pattern FROM moderation_rules ORDER BY id"
                 ).fetchall()
             if not rows:
+                self.set_meta(self._SEED_RULES_META_KEY, "1")
                 return
             rules: Dict[str, List[str]] = {}
             for r in rows:
@@ -393,7 +426,9 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                     rules[cat] = []
                 rules[cat].append(r["pattern"])
             self.seed_moderation_rules(rules)
+            self.set_meta(self._SEED_RULES_META_KEY, "1")
         except Exception as e:
+            # 导入失败不写标记：本次启动不阻断，后续启动也不会再按「首次」重新导入
             logger.warning(f"[QQGM] 从 lexicon.db 导入正则规则失败: {e}")
 
     def seed_moderation_rules(self, rules: Dict[str, List[str]]) -> None:
@@ -840,6 +875,49 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             conn.commit()
         return int(cur.rowcount or 0)
 
+    def delete_lexicon_keywords_by_categories(self, categories: Iterable[str]) -> Dict[str, int]:
+        """按分类批量清空关键词（保留分类本身），返回 {分类: 删除条数}。"""
+        names = list(dict.fromkeys(
+            str(c).strip() for c in (categories or []) if str(c or "").strip()
+        ))
+        if not names:
+            return {}
+        result: Dict[str, int] = {}
+        with self._connect() as conn:
+            for name in names:
+                cur = conn.execute(
+                    "DELETE FROM lexicon_keywords WHERE category=?", (name,)
+                )
+                result[name] = int(cur.rowcount or 0)
+            conn.commit()
+        return result
+
+    def delete_lexicon_categories(self, categories: Iterable[str]) -> Dict[str, object]:
+        """删除分类本身（连同其下关键词），返回删除的分类列表与关键词总数。
+
+        关键词先显式删除再删分类，不依赖外键级联是否开启，结果可预期。
+        """
+        names = list(dict.fromkeys(
+            str(c).strip() for c in (categories or []) if str(c or "").strip()
+        ))
+        if not names:
+            return {"categories": [], "keyword_count": 0}
+        deleted: List[str] = []
+        keyword_total = 0
+        with self._connect() as conn:
+            for name in names:
+                kw_cur = conn.execute(
+                    "DELETE FROM lexicon_keywords WHERE category=?", (name,)
+                )
+                cat_cur = conn.execute(
+                    "DELETE FROM lexicon_categories WHERE name=?", (name,)
+                )
+                if cat_cur.rowcount:
+                    deleted.append(name)
+                    keyword_total += int(kw_cur.rowcount or 0)
+            conn.commit()
+        return {"categories": deleted, "keyword_count": keyword_total}
+
     @staticmethod
     def _log_to_row(log: dict) -> tuple:
         return (
@@ -854,7 +932,19 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             str(log.get("action", "")),
             str(log.get("reason", "")),
             json.dumps(log.get("image_urls", []) or [], ensure_ascii=False),
+            SQLiteStorage._normalize_mute_seconds(log.get("mute_seconds")),
         )
+
+    @staticmethod
+    def _normalize_mute_seconds(value) -> int:
+        """规整禁言时长：-1 表示永久禁言，0 表示未禁言/旧日志未记录。"""
+        try:
+            seconds = int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+        if seconds < 0:
+            return -1
+        return seconds
 
     @staticmethod
     def _row_to_log(row) -> dict:
@@ -864,6 +954,10 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                 image_urls = []
         except Exception:
             image_urls = []
+        try:
+            mute_seconds = int(row["mute_seconds"] or 0)
+        except (IndexError, KeyError, TypeError, ValueError):
+            mute_seconds = 0
         return {
             "id": row["id"],
             "time": row["time"] or "",
@@ -876,6 +970,7 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
             "action": row["action"] or "",
             "reason": row["reason"] or "",
             "image_urls": image_urls,
+            "mute_seconds": mute_seconds,
         }
 
     def add_log(self, log: dict) -> None:
@@ -883,8 +978,9 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         with self._connect() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO moderation_logs("
-                "id, time, ts, group_id, user_id, user_name, msg_text, msg_preview, action, reason, image_urls"
-                ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "id, time, ts, group_id, user_id, user_name, msg_text, msg_preview, "
+                "action, reason, image_urls, mute_seconds"
+                ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 self._log_to_row(log),
             )
             conn.commit()
@@ -897,8 +993,9 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
                 try:
                     cur = conn.execute(
                         "INSERT OR IGNORE INTO moderation_logs("
-                        "id, time, ts, group_id, user_id, user_name, msg_text, msg_preview, action, reason, image_urls"
-                        ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "id, time, ts, group_id, user_id, user_name, msg_text, msg_preview, "
+                        "action, reason, image_urls, mute_seconds"
+                        ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         self._log_to_row(log),
                     )
                     imported += cur.rowcount if cur.rowcount else 0
@@ -974,6 +1071,22 @@ class SQLiteStorage(ModerationReviewStorageMixin, GroupStorageMixin):
         # 根据 id 查询单条审核日志。
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM moderation_logs WHERE id=?", (log_id,)).fetchone()
+        return self._row_to_log(row) if row else None
+
+    def latest_mute_log(self, group_id: str, user_id: str,
+                        exclude_id: int = 0) -> Optional[dict]:
+        """查询同群同用户最近一条含「禁言」的处罚日志（可排除指定日志）。
+
+        用于「标记误判后撤销处罚」：若该日志之后同一用户还有新的禁言处罚，
+        说明当前禁言可能来自后续违规，不能再自动解除。
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM moderation_logs WHERE group_id=? AND user_id=? "
+                "AND action LIKE '%禁言%' AND id<>? "
+                "ORDER BY ts DESC, id DESC LIMIT 1",
+                (str(group_id), str(user_id), int(exclude_id or 0)),
+            ).fetchone()
         return self._row_to_log(row) if row else None
 
     def delete_logs(self, ids: Iterable[int]) -> int:

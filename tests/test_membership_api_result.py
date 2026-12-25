@@ -163,7 +163,7 @@ class _Harness(
     async def _get_client(self, event=None):
         return event.client if event else None
 
-    def _log_moderation(self, *args):
+    def _log_moderation(self, *args, **_kwargs):
         self.logs.append(args)
 
     async def _notify_join_audit(self, *args):

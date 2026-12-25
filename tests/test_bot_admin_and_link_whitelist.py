@@ -225,7 +225,7 @@ class _PenaltyHarness(moderation.ModerationMixin):
     async def _mute_member(self, event, duration):
         return self.mute_ok
 
-    def _log_moderation(self, *args):
+    def _log_moderation(self, *args, **_kwargs):
         self.logs.append(args)
 
     @staticmethod

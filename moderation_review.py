@@ -4,6 +4,7 @@
 import asyncio
 import json
 import re
+import time
 from typing import Optional
 
 from astrbot.api import logger
@@ -192,6 +193,135 @@ class ModerationReviewMixin:
                 "suggestion_id": suggestion_id,
                 "sample_count": len(pending),
             }
+
+    async def _record_penalty_revoke_audit(
+        self, action: str, actor: str, detail: str
+    ) -> None:
+        audit_fn = getattr(self._storage, "add_review_audit", None)
+        if not callable(audit_fn):
+            return
+        try:
+            await self._run_in_thread(audit_fn, action, actor, detail)
+        except Exception as exc:
+            logger.debug(f"[QQGM] 写入撤销处罚审计失败: {exc}")
+
+    async def _revoke_penalty_for_false_positive(
+        self, log: dict, actor: str = "dashboard"
+    ) -> dict:
+        """管理员把已处罚日志标记为误判后，撤销仍在生效的处罚（当前支持禁言→解禁）。
+
+        安全边界：
+        - 受 ``moderation_review_revoke_penalty`` 开关控制；
+        - 仅处理含「禁言」的处罚日志；踢出/拒绝/仅撤回无法自动恢复，返回说明；
+        - 仅当禁言窗口尚未结束（ts + 实际禁言秒数 > 当前时间）才解禁，已过期的旧日志
+          不解禁，避免误解除用户后来因其它原因被管理员手动施加的禁言；
+        - 若同群同用户在该日志之后还有新的禁言处罚日志，不自动解禁，避免撤销后续处罚。
+        """
+        log = log if isinstance(log, dict) else {}
+        group_id = str(log.get("group_id", "") or "").strip()
+        user_id = str(log.get("user_id", "") or "").strip()
+        action_text = str(log.get("action", "") or "")
+        log_id = self._safe_int(log.get("id"), 0)
+
+        def result(attempted: bool, success: bool,
+                   action: str = "", message: str = "") -> dict:
+            return {
+                "attempted": attempted,
+                "success": success,
+                "action": action,
+                "message": message,
+            }
+
+        cfg = getattr(self, "_cfg", None)
+        enabled = (
+            cfg("moderation_review_revoke_penalty", True, group_id=group_id or None)
+            if callable(cfg) else True
+        )
+        if not enabled:
+            return result(False, False, "", "自动撤销处罚未开启")
+
+        if "禁言失败" in action_text:
+            # 例如「撤回（禁言失败）」「禁言失败」：禁言并未生效，不存在可撤销的禁言
+            return result(False, False, "", "该记录禁言未生效，无需解除")
+
+        if "禁言" not in action_text:
+            if any(word in action_text for word in ("踢出", "拒绝")):
+                return result(False, False, "", "踢出/拒绝类处罚无法自动撤销")
+            return result(False, False, "", "该记录没有可撤销的禁言处罚")
+
+        if not group_id or not user_id:
+            return result(False, False, "", "日志缺少群号或用户信息，无法自动解禁")
+
+        now = int(time.time())
+        ts = self._safe_int(log.get("ts"), 0)
+        if ts <= 0:
+            return result(False, False, "", "日志缺少处罚时间，无法判断禁言是否仍生效")
+
+        mute_seconds = self._safe_int(log.get("mute_seconds"), 0)
+        if mute_seconds < 0:
+            still_muted = True  # 永久禁言
+        else:
+            if mute_seconds == 0:
+                # 旧日志未记录禁言时长，按当前默认禁言时长保守估算
+                mute_seconds = self._cfg_int(
+                    "moderation_ban_duration", 1800, group_id=group_id
+                )
+            if mute_seconds <= 0:
+                mute_seconds = 1800
+            still_muted = now < ts + mute_seconds
+        if not still_muted:
+            return result(False, False, "", "禁言已到期，无需解除")
+
+        latest_fn = getattr(self._storage, "latest_mute_log", None)
+        if callable(latest_fn):
+            try:
+                newer = await self._run_in_thread(
+                    latest_fn, group_id, user_id, log_id
+                )
+            except Exception as exc:
+                logger.debug(f"[QQGM] 查询后续禁言日志失败: {exc}")
+                newer = None
+            if newer:
+                return result(False, False, "", "该用户之后还有新的禁言处罚，未自动解除")
+
+        unban_fn = getattr(self, "_unban_member", None)
+        if not callable(unban_fn):
+            return result(False, False, "", "当前环境不支持解禁操作")
+
+        try:
+            unbanned = bool(await unban_fn(group_id, user_id))
+        except Exception as exc:
+            logger.warning(
+                f"[QQGM] 误判撤销处罚解禁异常({group_id}/{user_id}): {exc}"
+            )
+            unbanned = False
+
+        if not unbanned:
+            detail = (
+                f"日志#{log_id} 群{group_id} 用户{user_id} 标记误判，"
+                "但解除禁言失败"
+            )
+            await self._record_penalty_revoke_audit(
+                "penalty_revoke_failed", actor, detail
+            )
+            logger.warning(f"[QQGM] {detail}")
+            return result(
+                True, False, "unmute",
+                "解除禁言失败，可能是机器人无权限或协议端不可用",
+            )
+
+        # _unban_member 已清除处罚冷却；这里再清理定时解禁计划，避免到点重复解禁
+        delete_fn = getattr(self._storage, "delete_scheduled_unban_by_target", None)
+        if callable(delete_fn):
+            try:
+                await self._run_in_thread(delete_fn, group_id, user_id)
+            except Exception as exc:
+                logger.debug(f"[QQGM] 清理定时解禁计划失败: {exc}")
+
+        detail = f"日志#{log_id} 群{group_id} 用户{user_id} 标记误判，已解除禁言"
+        await self._record_penalty_revoke_audit("penalty_revoked", actor, detail)
+        logger.info(f"[QQGM] {detail}")
+        return result(True, True, "unmute", "已解除该用户禁言")
 
     def _apply_moderation_prompt_suggestion(
         self, suggestion_id: int, actor: str = "dashboard"

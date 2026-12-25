@@ -2,6 +2,59 @@
 
 ## 未发布
 
+### 修复：手动清空词库/规则后重启被内置种子重新灌回
+
+- 根因：`_ensure_seed_lexicon` / `_ensure_seed_rules` 原先以「运行库关键词/规则数量是否为 0」判断是否导入内置 `lexicon.db`，用户手动清空后下次插件加载会被整库重新导入，删除等于白删；
+- 改为「只在首次初始化时播种一次」：
+  - `initialize()` 在建表前判断运行库文件是否首次创建（`qqgm.db` 不存在或为空文件），把 `fresh_install` 传入两个种子方法；
+  - 首次初始化：从内置 `lexicon.db` 导入词库与正则规则，并在 `meta` 表写入 `seed_lexicon_imported=1` / `seed_rules_imported=1`；
+  - 之后任何启动只要标记存在就直接跳过，不再看运行库数量——用户清空全部词库/规则后重启也不会回灌；
+  - 升级自旧版本的已有运行库没有标记：旧版本首次初始化时已导入过种子，因此只补记标记、不再导入（避免把旧版本用户已删除的词库重新灌回）；
+  - 种子文件缺失时同样在首次初始化落标记，不在后续启动反复尝试导入；规则导入抛异常时不写标记、不阻断启动；
+- 与 WebUI「清空所选分类词条 / 删除所选分类」配合后，删空运行库即永久生效，无需再处理插件目录的种子 `lexicon.db`。
+
+### 验证
+
+- 新增 `tests/test_seed_once.py` 6 项用例：首次安装导入一次并落标记、清空全部分类+规则后重启不回灌、仅清空关键词后分类保留且不回灌、旧库无标记升级后不回灌并补记标记、种子文件缺失只判定一次、重复 `initialize()` 不重复导入；
+- 全量单元测试 560 项通过（`test_custom_reply`、`test_web_route_prefix` 为环境既有导入失败），`compileall` 通过。
+
+### 优化：规则中心词库分类改为可多选列表，支持一键清空/删除所选分类
+
+- 原「搜索或输入分类」下拉框（datalist）改为常驻分类列表面板：每行展示 分类名 / 说明 / 关键词数，当前查看的分类高亮，点击行即切换下方关键词表；
+- 列表支持复选框多选与「全选」（含半选态），顶部实时显示「共 N 个分类」或「已选 N 类，共 M 条」，并提供两个批量动作：
+  - 「清空所选词条」：一次删除所选分类下全部关键词，分类本身保留；
+  - 「删除所选分类」：连分类带关键词一并移除，从列表中消失；
+  - 两者均带确认弹窗（列出将受影响的分类与词条数）与二次确认，删除后自动刷新分类计数与重建状态；
+- 布局紧凑化：分类改为**横向自适应标签云**（`flex-wrap`，每个标签 = 复选框 + 分类名 + 词数，分类说明放 `title` 悬浮提示），不再一行一个分类浪费横向空白；筛选框、全选、已选统计与两个批量按钮合并到面板头部同一行（去掉独立工具行）；关键词工具栏右侧新增「收起分类 / 展开分类」按钮，收起后标签云与筛选框隐藏，关键词表上移；
+- 新增接口：
+  - `POST /lexicon/keywords/delete_by_categories`（`{categories: [...]}`）：按分类清空关键词并逐个重建对应 AC 自动机，返回 `deleted` / `deleted_by_category` / `rebuilt`；
+  - `POST /lexicon/categories/delete`（`{names: [...]}`）：删除分类及其关键词，返回 `deleted_categories` / `deleted_keywords` / `rebuilt`；
+  - 分类名统一经 `_normalize_lexicon_category_names` 去空、去重、限长（≤200）；
+- `storage.py` 新增 `delete_lexicon_keywords_by_categories` 与 `delete_lexicon_categories`（先删关键词再删分类，不依赖外键级联）；
+- 删除后若当前查看的分类已不存在，自动落到列表第一个分类；分类为空时显示「暂无词库分类」。
+
+### 验证
+
+- 新增 `tests/test_lexicon_bulk_delete.py` 6 项用例：仅清空所选分类关键词、删除分类连同关键词、Web 接口逐个重建、空入参与无命中校验、分类名规整去重；
+- 全量单元测试 554 项通过（`test_custom_reply`、`test_web_route_prefix` 为环境既有导入失败），`compileall` 与 Dashboard 内联脚本 `node --check` 通过，`test_dashboard_literal_api_paths_are_registered` 确认新接口已注册。
+
+### 新增：标记误判后自动撤销处罚
+
+- 「违规记录」中把已处罚日志标记为「误判」后，若该处罚仍在生效（禁言未到期），自动调用 OneBot 解禁并清除处罚冷却、删除对应的定时解禁计划，避免被误封用户继续被禁言；
+- 新增全局配置 `moderation_review_revoke_penalty`（默认开启，归类「审核复盘」、不可按群覆盖），WebUI「违规记录 → AI 误判复盘」卡片新增「标记误判后自动撤销处罚」勾选项；
+- 撤销结果随 `moderation_review/feedback/mark` 响应返回（`revoked` 字段），前端按结果提示「已解除该用户禁言」或「撤销处罚失败」；成功与失败都会写入复盘审计记录（`penalty_revoked` / `penalty_revoke_failed`），失败不影响误判标记本身；
+- 安全边界：
+  - 仅撤销含「禁言」且实际生效的处罚；踢出、拒绝、仅撤回无法自动恢复，直接返回说明；`禁言失败` 记录不解禁；
+  - 仅当禁言窗口尚未结束（`ts + mute_seconds > 当前时间`）才解禁，已过期的旧记录不动，避免误解除管理员后来手动施加的禁言；
+  - 同群同用户在该日志之后还有新的禁言处罚日志时（`latest_mute_log` 查询）不自动解禁，避免撤销后续处罚；
+- `moderation_logs` 新增 `mute_seconds` 列（`_ensure_column` 平滑补列，老库无需迁移）：记录本次处罚实际禁言秒数，`-1` 表示永久禁言，`0` 表示未禁言或旧日志未记录（旧日志按当前默认 `moderation_ban_duration` 保守估算）；规则处罚、LLM 处罚、防刷屏处罚三处日志写入均已携带实际禁言时长。
+
+### 验证
+
+- 新增 `tests/test_false_positive_revoke.py` 10 项用例：生效中禁言解禁并清理定时解禁计划、开关关闭不解禁、仅撤回/踢出/禁言失败不解禁、已过期禁言（含旧日志无时长）不解禁、旧日志在默认窗口内解禁、永久禁言解禁、后续新禁言阻止解禁、解禁失败上报并审计、Web 标记误判触发撤销且确认违规不触发、SQLite `mute_seconds` 读写与 `latest_mute_log` 过滤；
+- `tests/test_config_surfaces.py` 补充新配置项的分类、全局排除与 Dashboard 勾选项断言；
+- 全量单元测试通过（548 项通过；`test_custom_reply`、`test_web_route_prefix` 为当前环境缺少 `reply_core`/`yaml` 导致的既有导入失败，与本次改动无关），`compileall` 与 Dashboard 内联脚本语法校验通过。
+
 ### 新增：入群审核支持「最低 QQ 等级」硬门槛
 
 - 「入群审核」规则新增最低 QQ 等级配置（`min_qq_level`），0 表示不限制；

@@ -735,6 +735,8 @@ class WebMixin:
                 ("/lexicon/keywords/update", self._web_update_lexicon_keyword, ["POST"], "编辑词库关键词"),
                 ("/lexicon/keywords/delete", self._web_delete_lexicon_keyword, ["POST"], "删除词库关键词"),
                 ("/lexicon/keywords/delete_batch", self._web_delete_lexicon_keywords_batch, ["POST"], "批量删除词库关键词"),
+                ("/lexicon/keywords/delete_by_categories", self._web_delete_lexicon_keywords_by_categories, ["POST"], "按分类清空词库关键词"),
+                ("/lexicon/categories/delete", self._web_delete_lexicon_categories, ["POST"], "删除词库分类"),
                 ("/lexicon/keywords/export", self._web_export_lexicon_keywords, ["GET"], "导出词库关键词"),
                 ("/rules", self._web_get_rules, ["GET"], "分页获取审核规则"),
                 ("/rules/save", self._web_save_rule, ["POST"], "新增或更新审核规则"),
@@ -1218,6 +1220,100 @@ class WebMixin:
             logger.exception("[QQGM] 批量删除关键词失败")
             return jsonify({"status": "error", "message": str(e)})
 
+    @staticmethod
+    def _normalize_lexicon_category_names(raw) -> list:
+        """规整前端传入的分类名列表：去空、去重、限长，避免超大请求体。"""
+        if isinstance(raw, str):
+            raw = [raw]
+        if not isinstance(raw, (list, tuple)):
+            return []
+        names = []
+        seen = set()
+        for item in raw:
+            name = str(item or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            names.append(name)
+            if len(names) >= 200:
+                break
+        return names
+
+    async def _web_delete_lexicon_keywords_by_categories(self):
+        try:
+            data = await quart_request.get_json(force=True, silent=True) or {}
+            categories = self._normalize_lexicon_category_names(data.get("categories", []))
+            if not categories:
+                return jsonify({"status": "error", "message": "缺少分类"})
+            deleted_by_category = self._storage.delete_lexicon_keywords_by_categories(categories)
+            deleted = sum(int(v or 0) for v in deleted_by_category.values())
+            if deleted <= 0:
+                return jsonify({"status": "error", "message": "所选分类下没有可删除的关键词"})
+            rebuilt_all = True
+            rebuild_errors = []
+            for name in categories:
+                rebuilt, rebuild_err = self._apply_incremental_lexicon_rebuild(name)
+                if not rebuilt:
+                    rebuilt_all = False
+                    rebuild_errors.append(f"{name}: {rebuild_err}")
+            cleared_count = len([1 for v in deleted_by_category.values() if int(v or 0) > 0])
+            message = (
+                f"已清空 {cleared_count} 个分类共 {deleted} 条关键词"
+                if rebuilt_all
+                else f"已清空 {cleared_count} 个分类共 {deleted} 条关键词，后台重建中：{'; '.join(rebuild_errors)}"
+            )
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "deleted": deleted,
+                    "deleted_by_category": deleted_by_category,
+                    "categories": categories,
+                    "rebuilt": rebuilt_all,
+                    "deferred": not rebuilt_all,
+                    "message": message,
+                },
+            })
+        except Exception as e:
+            logger.exception("[QQGM] 按分类清空关键词失败")
+            return jsonify({"status": "error", "message": str(e)})
+
+    async def _web_delete_lexicon_categories(self):
+        try:
+            data = await quart_request.get_json(force=True, silent=True) or {}
+            names = self._normalize_lexicon_category_names(data.get("names", []))
+            if not names:
+                return jsonify({"status": "error", "message": "缺少分类"})
+            result = self._storage.delete_lexicon_categories(names)
+            deleted_categories = list(result.get("categories") or [])
+            if not deleted_categories:
+                return jsonify({"status": "error", "message": "未找到要删除的分类"})
+            rebuilt_all = True
+            rebuild_errors = []
+            for name in deleted_categories:
+                rebuilt, rebuild_err = self._apply_incremental_lexicon_rebuild(name)
+                if not rebuilt:
+                    rebuilt_all = False
+                    rebuild_errors.append(f"{name}: {rebuild_err}")
+            deleted_keywords = int(result.get("keyword_count", 0) or 0)
+            message = (
+                f"已删除 {len(deleted_categories)} 个分类（{deleted_keywords} 条关键词）"
+                if rebuilt_all
+                else f"已删除 {len(deleted_categories)} 个分类（{deleted_keywords} 条关键词），后台重建中：{'; '.join(rebuild_errors)}"
+            )
+            return jsonify({
+                "status": "success",
+                "data": {
+                    "deleted_categories": deleted_categories,
+                    "deleted_keywords": deleted_keywords,
+                    "rebuilt": rebuilt_all,
+                    "deferred": not rebuilt_all,
+                    "message": message,
+                },
+            })
+        except Exception as e:
+            logger.exception("[QQGM] 删除词库分类失败")
+            return jsonify({"status": "error", "message": str(e)})
+
     async def _web_export_lexicon_keywords(self):
         try:
             category = str(quart_request.args.get("category", "")).strip()
@@ -1500,9 +1596,24 @@ class WebMixin:
             )
             if feedback_id <= 0:
                 return jsonify({"status": "error", "message": "保存反馈失败"})
+            revoked = {}
+            if verdict == "false_positive":
+                # 标记误判后尝试撤销仍在生效的处罚（如解除禁言）。
+                # 撤销失败不影响误判标记本身，结果随响应返回给前端提示管理员。
+                revoke_fn = getattr(self, "_revoke_penalty_for_false_positive", None)
+                if callable(revoke_fn):
+                    try:
+                        revoked = await revoke_fn(log, actor="dashboard")
+                    except Exception as exc:
+                        logger.warning(f"[QQGM] 误判撤销处罚失败: {exc}")
+                        revoked = {
+                            "attempted": True, "success": False,
+                            "action": "unmute",
+                            "message": f"撤销处罚出错: {exc}",
+                        }
             return jsonify({
                 "status": "success", "feedback_id": feedback_id,
-                "verdict": verdict,
+                "verdict": verdict, "revoked": revoked,
             })
         except ValueError as exc:
             return jsonify({"status": "error", "message": str(exc)})
@@ -2512,7 +2623,8 @@ class WebMixin:
         "auto_unban_scan_interval", "card_sync_interval",
         "group_admin_grant_enabled", "legacy_role_admin_enabled",
         "moderation_review_enabled", "moderation_review_interval",
-        "moderation_review_min_samples", "llm_moderation_review_guidance",
+        "moderation_review_min_samples", "moderation_review_revoke_penalty",
+        "llm_moderation_review_guidance",
         "todo_badge_refresh_interval", "todo_low_confidence_threshold",
         "group_white_list", "group_black_list", "user_black_list", "user_white_list", "admin_list",
     }
@@ -2551,6 +2663,7 @@ class WebMixin:
         "moderation_review_enabled": "审核复盘",
         "moderation_review_interval": "审核复盘",
         "moderation_review_min_samples": "审核复盘",
+        "moderation_review_revoke_penalty": "审核复盘",
         "llm_moderation_review_guidance": "审核复盘",
         "kick_recall_enabled": "审核规则", "kick_recall_count": "审核规则",
         "combine_detect_enabled": "重复检测", "combine_detect_count": "重复检测",

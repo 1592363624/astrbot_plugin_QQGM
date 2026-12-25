@@ -102,6 +102,24 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
 .rules-status{font-size:12px;color:var(--text-muted);margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--info-light);border:1px solid var(--border)}
 .rules-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
 .rules-subtle{font-size:12px;color:var(--text-muted)}
+.kw-cat-panel{border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-bottom:6px;overflow:hidden}
+.kw-cat-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 8px;background:var(--info-light)}
+.kw-cat-head label{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--text-secondary);white-space:nowrap}
+.kw-cat-head .input-sm{width:104px;height:22px;padding:1px 6px;font-size:12px}
+.kw-cat-head .btn-sm{padding:1px 8px;line-height:1.4}
+.kw-cat-chips{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px;border-top:1px solid var(--border)}
+.kw-cat-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 8px 2px 6px;border:1px solid var(--border);border-radius:999px;font-size:12px;line-height:1.4;cursor:pointer;background:var(--surface);user-select:none}
+.kw-cat-chip:hover{border-color:var(--primary);background:var(--info-light)}
+.kw-cat-chip.active{border-color:var(--primary);background:var(--primary-light);box-shadow:inset 0 0 0 1px var(--primary)}
+.kw-cat-chip.active .kw-cat-name{color:var(--primary)}
+.kw-cat-chip input{margin:0;flex-shrink:0}
+.kw-cat-name{font-weight:600;color:var(--text-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+.kw-cat-count{color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.kw-cat-empty{flex:1 1 100%;padding:8px;text-align:center;color:var(--text-muted);font-size:12px}
+.kw-cat-current{font-size:12px;font-weight:600;color:var(--text-primary);white-space:nowrap}
+.kw-cat-panel.collapsed .kw-cat-chips,
+.kw-cat-panel.collapsed .kw-cat-filter,
+.kw-cat-panel.collapsed .kw-cat-head label{display:none}
 .input-sm{border:1px solid var(--border);border-radius:var(--radius);padding:5px 10px;font-size:13px;outline:none;transition:border-color .15s;width:180px;background:var(--surface);color:var(--text-primary)}
 .input-sm:focus{border-color:var(--primary)}
 .input-md{border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:13px;outline:none;transition:border-color .15s;width:100%;background:var(--surface);color:var(--text-primary)}
@@ -649,6 +667,7 @@ html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","P
             <div class="setting-item"><div class="setting-info"><div class="setting-label">定期自动生成候选</div><div class="setting-desc">只生成候选，仍需管理员明确应用</div></div><input type="checkbox" id="reviewAutoEnabled" style="accent-color:var(--primary)" /></div>
             <div class="setting-item"><div class="setting-info"><div class="setting-label">复盘间隔</div><div class="setting-desc">300-604800 秒</div></div><input type="number" class="input-sm" id="reviewInterval" min="300" max="604800" style="width:120px" /></div>
             <div class="setting-item"><div class="setting-info"><div class="setting-label">自动复盘样本门槛</div><div class="setting-desc">手动复盘只需一条误判</div></div><input type="number" class="input-sm" id="reviewMinSamples" min="1" max="20" style="width:90px" /></div>
+            <div class="setting-item"><div class="setting-info"><div class="setting-label">标记误判后自动撤销处罚</div><div class="setting-desc">仍在生效的禁言会被解除；踢出、拒绝、撤回无法恢复</div></div><input type="checkbox" id="reviewRevokePenalty" style="accent-color:var(--primary)" /></div>
             <div style="padding:10px 18px;border-bottom:1px solid var(--border)"><button class="btn btn-primary btn-sm" id="btnSaveReviewConfig">保存复盘设置</button></div>
           </div>
           <div id="reviewSummary" style="padding:12px 18px;color:var(--text-secondary);font-size:12px;border-top:1px solid var(--border)">加载中...</div>
@@ -2736,7 +2755,18 @@ async function loadLogs() {
         log_id: btn.getAttribute('data-review-log'), verdict: verdict
       });
       if (apiCallFailed(result)) { toast('保存反馈失败: ' + apiErrMsg(result, ''), 'error'); return; }
-      toast(verdict === 'false_positive' ? '已加入误判复盘样本' : (verdict === 'clear' ? '已清除标记' : '已确认本次处罚'), 'success');
+      if (verdict === 'false_positive') {
+        var rev = (result && result.revoked) || {};
+        if (rev.attempted && rev.success) {
+          toast('已标记误判，' + (rev.message || '已撤销处罚'), 'success');
+        } else if (rev.attempted && !rev.success) {
+          toast('已标记误判，但撤销处罚失败: ' + (rev.message || '未知原因'), 'error');
+        } else {
+          toast('已加入误判复盘样本' + (rev.message ? '（' + rev.message + '）' : ''), 'success');
+        }
+      } else {
+        toast(verdict === 'clear' ? '已清除标记' : '已确认本次处罚', 'success');
+      }
       loadLogs();
       loadModerationReview();
     });
@@ -2801,10 +2831,12 @@ async function loadModerationReview() {
   var autoEl = $('#reviewAutoEnabled');
   var intervalEl = $('#reviewInterval');
   var minEl = $('#reviewMinSamples');
+  var revokeEl = $('#reviewRevokePenalty');
   if (!isApiError(configResult)) {
     if (autoEl) autoEl.checked = !!CONFIG.moderation_review_enabled;
     if (intervalEl) intervalEl.value = CONFIG.moderation_review_interval || 86400;
     if (minEl) minEl.value = CONFIG.moderation_review_min_samples || 3;
+    if (revokeEl) revokeEl.checked = CONFIG.moderation_review_revoke_penalty !== false;
   }
 
   if (!suggestions) {
@@ -2868,7 +2900,8 @@ async function loadModerationReview() {
     var out = await safePost('config', {
       moderation_review_enabled: !!($('#reviewAutoEnabled') && $('#reviewAutoEnabled').checked),
       moderation_review_interval: parseIntOrDefault($('#reviewInterval').value, 86400),
-      moderation_review_min_samples: parseIntOrDefault($('#reviewMinSamples').value, 3)
+      moderation_review_min_samples: parseIntOrDefault($('#reviewMinSamples').value, 3),
+      moderation_review_revoke_penalty: !!($('#reviewRevokePenalty') && $('#reviewRevokePenalty').checked)
     });
     if (apiCallFailed(out)) { toast('保存复盘设置失败: ' + apiErrMsg(out, ''), 'error'); return; }
     CONFIG_PROMISE = null;
@@ -2965,7 +2998,8 @@ var RULES_TOTAL = 0;
 // 点「选中全部」时冻结的筛选条件与条数：批量请求只按这份快照执行，
 // 避免选中后又切换筛选、列表尚未刷新时按新条件删除了与确认框不同的规则。
 var RULES_ALL_SNAPSHOT = null;
-var KEYWORDS_STATE = { category: '', q: '', page: 1, pageSize: 50 };
+var KEYWORDS_STATE = { category: '', q: '', page: 1, pageSize: 50, filter: '', selected: {}, catCollapsed: false };
+var KEYWORDS_CATEGORIES = [];
 var LOGS_STATE = { page: 1, pageSize: 50 };
 
 function renderSegmented(name, value, items) {
@@ -3450,12 +3484,23 @@ function renderRuleCenterShell() {
     + '    <div class="rules-table-wrap" id="rulesTableWrap"></div>'
     + '  </div>'
     + '  <div class="rules-pane">'
+    + '    <div id="kwCategoryPanel" class="kw-cat-panel">'
+    + '      <div class="kw-cat-head">'
+    + '        <input class="input-sm kw-cat-filter" id="kwCatFilter" placeholder="筛选分类" />'
+    + '        <label title="勾选当前筛选结果中的全部分类"><input type="checkbox" id="kwCatCheckAll" /> 全选</label>'
+    + '        <span id="kwCatSelectedMeta" class="rules-subtle"></span>'
+    + '        <span style="flex:1"></span>'
+    + '        <button class="btn btn-danger btn-sm" id="btnKwClearSelected" title="清空所选分类下的全部关键词（分类保留）" disabled>清空所选词条</button>'
+    + '        <button class="btn btn-ghost btn-sm" id="btnKwDeleteSelectedCats" title="删除所选分类及其全部关键词" disabled>删除所选分类</button>'
+    + '      </div>'
+    + '      <div class="kw-cat-chips" id="kwCatList"></div>'
+    + '    </div>'
     + '    <div class="rules-toolbar">'
-    + '      <input class="input-sm" id="kwCategorySearch" list="kwCategoryList" style="width:220px" placeholder="搜索或输入分类" />'
-    + '      <datalist id="kwCategoryList"></datalist>'
-    + '      <span id="kwCategoryMeta" class="rules-subtle"></span>'
+    + '      <span id="kwCurrentCategory" class="kw-cat-current"></span>'
     + '      <input class="input-sm" id="kwQuery" style="width:150px" placeholder="搜索关键词" />'
     + '      <button class="btn btn-ghost btn-sm" id="btnKwSearch">查询</button>'
+    + '      <span style="flex:1"></span>'
+    + '      <button class="btn btn-ghost btn-sm" id="btnKwCatToggle" title="收起/展开上方分类列表">收起分类</button>'
     + '    </div>'
     + '    <div class="rules-toolbar">'
     + '      <input class="input-sm" id="kwNew" style="flex:1;min-width:120px" placeholder="输入新关键词" />'
@@ -3506,14 +3551,31 @@ function renderRuleCenterShell() {
   bindAutoSearch(rulesQuery, searchRules);
 
   var searchKeywords = function() {
-    var kwCategoryInput = $('#kwCategorySearch');
-    // 分类框为空时保留原分类，否则输入关键词会把分类清空导致列表查不出来
-    if (kwCategoryInput && kwCategoryInput.value.trim()) KEYWORDS_STATE.category = kwCategoryInput.value.trim();
     KEYWORDS_STATE.q = kwQuery.value.trim();
     KEYWORDS_STATE.page = 1;
     loadKeywords();
   };
   bindAutoSearch(kwQuery, searchKeywords);
+
+  var kwCatFilter = $('#kwCatFilter');
+  if (kwCatFilter) {
+    kwCatFilter.value = KEYWORDS_STATE.filter || '';
+    kwCatFilter.addEventListener('input', function() {
+      KEYWORDS_STATE.filter = kwCatFilter.value.trim();
+      renderKeywordCategories();
+    });
+  }
+  var kwCatCheckAll = $('#kwCatCheckAll');
+  if (kwCatCheckAll) {
+    kwCatCheckAll.addEventListener('change', function() {
+      keywordVisibleCategories().forEach(function(item) {
+        if (kwCatCheckAll.checked) KEYWORDS_STATE.selected[item.name] = true;
+        else delete KEYWORDS_STATE.selected[item.name];
+      });
+      renderKeywordCategories();
+    });
+  }
+  bindIfExists('btnKwCatToggle', toggleKeywordCategoryPanel);
 
   bindIfExists('btnRulesSearch', function() { runAutoSearchNow(rulesQuery, searchRules); });
   bindIfExists('btnRuleAdd', function() { openRuleEditor(); });
@@ -3522,6 +3584,8 @@ function renderRuleCenterShell() {
   bindIfExists('btnKwBatchAdd', openBatchAddKeywords);
   bindIfExists('btnKwExport', exportKeywords);
   bindIfExists('btnKwBatchDelete', deleteSelectedKeywords);
+  bindIfExists('btnKwClearSelected', clearSelectedKeywordCategories);
+  bindIfExists('btnKwDeleteSelectedCats', deleteSelectedKeywordCategories);
 }
 
 async function loadRuleCenter() {
@@ -3747,47 +3811,223 @@ function openRuleEditor(rule) {
   });
 }
 
+function pruneKeywordSelection() {
+  var selected = KEYWORDS_STATE.selected || {};
+  var valid = {};
+  KEYWORDS_CATEGORIES.forEach(function(item) { valid[item.name] = true; });
+  Object.keys(selected).forEach(function(name) {
+    if (!valid[name]) delete selected[name];
+  });
+  KEYWORDS_STATE.selected = selected;
+}
+
+function keywordVisibleCategories() {
+  var q = String(KEYWORDS_STATE.filter || '').trim().toLowerCase();
+  if (!q) return KEYWORDS_CATEGORIES;
+  return KEYWORDS_CATEGORIES.filter(function(item) {
+    return String(item.name || '').toLowerCase().indexOf(q) !== -1
+      || String(item.description || '').toLowerCase().indexOf(q) !== -1;
+  });
+}
+
+function selectedKeywordCategoryNames() {
+  var selected = KEYWORDS_STATE.selected || {};
+  return KEYWORDS_CATEGORIES
+    .filter(function(item) { return !!selected[item.name]; })
+    .map(function(item) { return item.name; });
+}
+
+function updateKeywordSelectionMeta() {
+  var selected = KEYWORDS_STATE.selected || {};
+  var names = selectedKeywordCategoryNames();
+  var total = 0;
+  KEYWORDS_CATEGORIES.forEach(function(item) {
+    if (selected[item.name]) total += parseInt(item.keyword_count, 10) || 0;
+  });
+  var meta = $('#kwCatSelectedMeta');
+  if (meta) {
+    meta.textContent = names.length
+      ? ('已选 ' + names.length + ' 类，共 ' + total + ' 条')
+      : ('共 ' + KEYWORDS_CATEGORIES.length + ' 个分类');
+  }
+  var clearBtn = $('#btnKwClearSelected');
+  if (clearBtn) clearBtn.disabled = !names.length;
+  var delBtn = $('#btnKwDeleteSelectedCats');
+  if (delBtn) delBtn.disabled = !names.length;
+  var checkAll = $('#kwCatCheckAll');
+  if (checkAll) {
+    var visible = keywordVisibleCategories();
+    var checkedVisible = visible.filter(function(item) { return !!selected[item.name]; }).length;
+    checkAll.checked = visible.length > 0 && checkedVisible === visible.length;
+    checkAll.indeterminate = checkedVisible > 0 && checkedVisible < visible.length;
+  }
+}
+
+function applyKeywordCategoryPanelState() {
+  var panel = $('#kwCategoryPanel');
+  if (!panel) return;
+  var collapsed = !!KEYWORDS_STATE.catCollapsed;
+  panel.classList.toggle('collapsed', collapsed);
+  var toggle = $('#btnKwCatToggle');
+  if (toggle) toggle.textContent = collapsed ? '展开分类' : '收起分类';
+}
+
+function toggleKeywordCategoryPanel() {
+  KEYWORDS_STATE.catCollapsed = !KEYWORDS_STATE.catCollapsed;
+  applyKeywordCategoryPanelState();
+}
+
+function renderKeywordCategories() {
+  var list = $('#kwCatList');
+  if (!list) return;
+  pruneKeywordSelection();
+  var visible = keywordVisibleCategories();
+  var rows = visible.map(function(item) {
+    var active = item.name === KEYWORDS_STATE.category;
+    var checked = !!KEYWORDS_STATE.selected[item.name];
+    var tip = (item.description ? item.description + ' · ' : '') + '点击查看该分类关键词';
+    return '<div class="kw-cat-chip' + (active ? ' active' : '') + '" data-kw-cat-row="' + escAttr(item.name) + '" title="' + escAttr(tip) + '">'
+      + '<input type="checkbox" data-kw-cat-ck="' + escAttr(item.name) + '" title="勾选后可批量清空/删除"'
+      + (checked ? ' checked' : '') + ' />'
+      + '<span class="kw-cat-name">' + esc(item.name) + '</span>'
+      + '<span class="kw-cat-count">' + esc(String(parseInt(item.keyword_count, 10) || 0)) + '</span>'
+      + '</div>';
+  }).join('');
+  list.innerHTML = rows || '<div class="kw-cat-empty">' + (KEYWORDS_CATEGORIES.length ? '没有匹配的分类' : '暂无分类') + '</div>';
+  $$('[data-kw-cat-ck]', list).forEach(function(ck) {
+    ck.addEventListener('click', function(ev) { ev.stopPropagation(); });
+    ck.addEventListener('change', function() {
+      var name = ck.getAttribute('data-kw-cat-ck');
+      if (ck.checked) KEYWORDS_STATE.selected[name] = true;
+      else delete KEYWORDS_STATE.selected[name];
+      updateKeywordSelectionMeta();
+    });
+  });
+  $$('[data-kw-cat-row]', list).forEach(function(row) {
+    row.addEventListener('click', function() {
+      selectKeywordCategory(row.getAttribute('data-kw-cat-row'));
+    });
+  });
+  updateKeywordSelectionMeta();
+  applyKeywordCategoryPanelState();
+}
+
+function selectKeywordCategory(name) {
+  if (!name) return;
+  if (name === KEYWORDS_STATE.category) { renderKeywordCategories(); return; }
+  KEYWORDS_STATE.category = name;
+  KEYWORDS_STATE.page = 1;
+  renderKeywordCategories();
+  loadKeywords();
+}
+
+function selectedCategorySummaryLines(names) {
+  var selected = KEYWORDS_STATE.selected || {};
+  return KEYWORDS_CATEGORIES.filter(function(item) { return selected[item.name]; }).map(function(item) {
+    return '<li><code>' + esc(item.name) + '</code>'
+      + (item.description ? '（' + esc(item.description) + '）' : '')
+      + ' — ' + esc(String(parseInt(item.keyword_count, 10) || 0)) + ' 条关键词</li>';
+  }).join('');
+}
+
+async function clearSelectedKeywordCategories() {
+  var names = selectedKeywordCategoryNames();
+  if (!names.length) { toast('请先勾选要清空的分类', 'info'); return; }
+  var selected = KEYWORDS_STATE.selected || {};
+  var total = 0;
+  KEYWORDS_CATEGORIES.forEach(function(item) {
+    if (selected[item.name]) total += parseInt(item.keyword_count, 10) || 0;
+  });
+  var ok = await confirmModal({
+    title: '清空所选分类词条',
+    body: '<p style="margin-bottom:8px">将删除以下 <b>' + names.length + '</b> 个分类下的全部 <b>' + total + '</b> 条关键词（分类本身保留），删除后不可恢复：</p>'
+      + '<ul style="margin:0 0 8px 18px;font-size:12px;line-height:1.8">' + selectedCategorySummaryLines(names) + '</ul>',
+    okText: '确认清空',
+    danger: true
+  });
+  if (!ok) return;
+  var res = await safePost('lexicon/keywords/delete_by_categories', { categories: names }, 120000);
+  if (apiCallFailed(res)) { toast('清空失败: ' + apiErrMsg(res, ''), 'error'); return; }
+  toast((res && res.message) || ('已清空 ' + names.length + ' 个分类'), 'success');
+  KEYWORDS_STATE.selected = {};
+  KEYWORDS_STATE.q = '';
+  KEYWORDS_STATE.page = 1;
+  var kwQuery = $('#kwQuery');
+  if (kwQuery) kwQuery.value = '';
+  loadKeywordCategories();
+  loadRebuildStatus();
+}
+
+async function deleteSelectedKeywordCategories() {
+  var names = selectedKeywordCategoryNames();
+  if (!names.length) { toast('请先勾选要删除的分类', 'info'); return; }
+  var selected = KEYWORDS_STATE.selected || {};
+  var total = 0;
+  KEYWORDS_CATEGORIES.forEach(function(item) {
+    if (selected[item.name]) total += parseInt(item.keyword_count, 10) || 0;
+  });
+  var ok = await confirmModal({
+    title: '删除所选分类',
+    body: '<p style="margin-bottom:8px">将删除以下 <b>' + names.length + '</b> 个分类及其下全部 <b>' + total + '</b> 条关键词（分类也会从列表中移除），删除后不可恢复：</p>'
+      + '<ul style="margin:0 0 8px 18px;font-size:12px;line-height:1.8">' + selectedCategorySummaryLines(names) + '</ul>',
+    okText: '确认删除',
+    danger: true
+  });
+  if (!ok) return;
+  var res = await safePost('lexicon/categories/delete', { names: names }, 120000);
+  if (apiCallFailed(res)) { toast('删除分类失败: ' + apiErrMsg(res, ''), 'error'); return; }
+  toast((res && res.message) || ('已删除 ' + names.length + ' 个分类'), 'success');
+  KEYWORDS_STATE.selected = {};
+  KEYWORDS_STATE.q = '';
+  KEYWORDS_STATE.page = 1;
+  var kwQuery = $('#kwQuery');
+  if (kwQuery) kwQuery.value = '';
+  loadKeywordCategories();
+  loadRebuildStatus();
+}
+
 async function loadKeywordCategories() {
   var epoch = beginLoad('keyword-categories');
   var res = await safeGet('lexicon/categories');
   if (!isCurrentLoad('keyword-categories', epoch)) return;
-  var input = $('#kwCategorySearch');
-  var datalist = $('#kwCategoryList');
-  var meta = $('#kwCategoryMeta');
-  if (!input || !datalist) return;
+  var list = $('#kwCatList');
+  if (!list) return;
   var items = arrayPayload(res, '分类');
   if (isApiError(items)) {
-    datalist.innerHTML = '';
-    input.value = '';
-    if (meta) meta.textContent = payloadFailure(items, '分类');
+    KEYWORDS_CATEGORIES = [];
+    list.innerHTML = '<div class="kw-cat-empty">' + esc(payloadFailure(items, '分类')) + '</div>';
+    updateKeywordSelectionMeta();
     return;
   }
-  if (!KEYWORDS_STATE.category && items.length) KEYWORDS_STATE.category = items[0].name;
-  datalist.innerHTML = items.map(function(item) {
-    return '<option value="' + escAttr(item.name) + '">' + esc(item.name + ' (' + item.keyword_count + ')') + '</option>';
-  }).join('');
-  input.value = KEYWORDS_STATE.category || '';
-  if (meta) meta.textContent = '共 ' + items.length + ' 个分类';
-  var applyCategory = function() {
-    var nextVal = (input.value || '').trim();
-    if (!nextVal) return;
-    KEYWORDS_STATE.category = nextVal;
+  KEYWORDS_CATEGORIES = items.slice();
+  pruneKeywordSelection();
+  // 当前查看的分类被删或首次进入时，自动落到列表第一个分类
+  var names = KEYWORDS_CATEGORIES.map(function(item) { return item.name; });
+  if (names.indexOf(KEYWORDS_STATE.category) === -1) {
+    KEYWORDS_STATE.category = names.length ? names[0] : '';
     KEYWORDS_STATE.page = 1;
+  }
+  renderKeywordCategories();
+  if (KEYWORDS_STATE.category) {
     loadKeywords();
-  };
-  input.onchange = applyCategory;
-  input.onkeydown = function(ev) {
-    if (ev.key !== 'Enter') return;
-    ev.preventDefault();
-    applyCategory();
-  };
-  loadKeywords();
+  } else {
+    var wrap = $('#kwTableWrap');
+    if (wrap) wrap.innerHTML = '<div class="empty">暂无词库分类</div>';
+    var curLabel = $('#kwCurrentCategory');
+    if (curLabel) curLabel.textContent = '暂无分类';
+  }
 }
 
 async function loadKeywords() {
   var epoch = beginLoad('keywords');
   var wrap = $('#kwTableWrap');
-  if (!wrap || !KEYWORDS_STATE.category) return;
+  var curLabel = $('#kwCurrentCategory');
+  if (!wrap) return;
+  if (!KEYWORDS_STATE.category) {
+    wrap.innerHTML = '<div class="empty">暂无词库分类</div>';
+    if (curLabel) curLabel.textContent = '暂无分类';
+    return;
+  }
   var res = await safeGet('lexicon/keywords', {
     category: KEYWORDS_STATE.category,
     q: KEYWORDS_STATE.q,
@@ -3803,8 +4043,8 @@ async function loadKeywords() {
     KEYWORDS_STATE.page = kwTotalPages;
     return loadKeywords();
   }
-  wrap.innerHTML = '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">分类 ' + esc(KEYWORDS_STATE.category) + '，共 ' + total + ' 个关键词</div>'
-    + '<table class="log-table"><thead><tr><th><input type="checkbox" id="kwCheckAll" /></th><th>ID</th><th>关键词</th><th>操作</th></tr></thead><tbody>'
+  if (curLabel) curLabel.textContent = '分类 ' + KEYWORDS_STATE.category + '，共 ' + total + ' 个关键词';
+  wrap.innerHTML = '<table class="log-table"><thead><tr><th><input type="checkbox" id="kwCheckAll" /></th><th>ID</th><th>关键词</th><th>操作</th></tr></thead><tbody>'
     + (items.map(function(item) {
         return '<tr><td><input type="checkbox" data-kw-id="' + escAttr(item.id) + '" /></td><td>' + esc(item.id) + '</td><td style="word-break:break-all">' + esc(item.keyword) + '</td><td><button class="btn btn-ghost btn-sm" data-kw-edit="' + escAttr(item.id) + '" data-kw-value="' + escAttr(item.keyword) + '">编辑</button> <button class="btn btn-danger btn-sm" data-kw-del="' + escAttr(item.id) + '">删除</button></td></tr>';
       }).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">暂无关键词</td></tr>')

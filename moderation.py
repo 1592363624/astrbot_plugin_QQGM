@@ -514,7 +514,8 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
                 notice += f"，已撤回 {recalled_count} 条消息"
             self._log_moderation(group_id, user_id, user_name,
                                  f"[刷屏] {flood_info['rate']} {flood_info['count']}{flood_unit}/上限{flood_info['limit']}{flood_unit}",
-                                 action, notice, [])
+                                 action, notice, [],
+                                 mute_seconds=mute_dur if (mute_dur > 0 and mute_succeeded) else 0)
             # F2：开启申诉模式时登记申诉并群内 @ 当事人（失败不影响处罚）
             if self._cfg("appeal_enabled", False, group_id=group_id):
                 try:
@@ -2699,7 +2700,8 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
             else:
                 action = "撤回+禁言" if mute_succeeded else "撤回（禁言失败）"
             self._log_moderation(
-                group_id, user_id, user_name, text, action, reason, image_urls
+                group_id, user_id, user_name, text, action, reason, image_urls,
+                mute_seconds=(ban_duration if ban_duration > 0 else -1) if mute_succeeded else 0
             )
             event.stop_event()
         except Exception as e:
@@ -2766,7 +2768,10 @@ class ModerationMixin(ImageAuditMixin, ModerationContextMixin):
             # 只要禁言真的生效就记录 +禁言，与撤回是否成功无关。
             if mute_succeeded:
                 recall_action += "+禁言"
-            self._log_moderation(group_id, user_id, user_name, text, recall_action, reason, image_urls)
+            self._log_moderation(
+                group_id, user_id, user_name, text, recall_action, reason, image_urls,
+                mute_seconds=(ban_duration if ban_duration > 0 else -1) if mute_succeeded else 0
+            )
             event.stop_event()
         except Exception as e:
             logger.warning(f"[QQGM] 自动审核出错: {e}")

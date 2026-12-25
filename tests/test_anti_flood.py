@@ -406,7 +406,7 @@ class AntiFloodGuardRecallTests(unittest.TestCase):
             return None
 
         @staticmethod
-        def _log_moderation(*_args):
+        def _log_moderation(*_args, **_kwargs):
             return None
 
         async def _recall_msg(self, _event, msg_id):

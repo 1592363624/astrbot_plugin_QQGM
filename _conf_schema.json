@@ -233,6 +233,12 @@
         "default": 3,
         "hint": "待复盘误判达到该数量才自动调用 LLM，范围 1-20；手动复盘只需 1 条"
     },
+    "moderation_review_revoke_penalty": {
+        "description": "标记误判后自动撤销处罚",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后，在违规记录中把已处罚日志标记为误判时，若该处罚仍在生效（如禁言尚未到期），自动解除禁言并清除处罚冷却；踢出、拒绝、撤回无法自动恢复。已过期的旧记录或该用户之后还有新禁言处罚时不会自动解禁"
+    },
     "llm_moderation_review_guidance": {
         "description": "已应用的误判修正规则",
         "type": "text",

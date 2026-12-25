@@ -410,7 +410,7 @@ class _ContextHandleHarness(_HandleHarness):
     def _cfg_int(name, default=0, group_id=""):
         return default
 
-    def _log_moderation(self, *args):
+    def _log_moderation(self, *args, **_kwargs):
         self.logged.append(args)
 
 
@@ -1122,7 +1122,7 @@ class NestedForwardTests(unittest.TestCase):
                 self.cooldowns.append((group_id, user_id, cooldown_seconds))
 
             @staticmethod
-            def _log_moderation(*_args):
+            def _log_moderation(*_args, **_kwargs):
                 return None
 
         harness = GuardHarness()
@@ -1157,7 +1157,7 @@ class NestedForwardTests(unittest.TestCase):
                 return None
 
             @staticmethod
-            def _log_moderation(*_args):
+            def _log_moderation(*_args, **_kwargs):
                 return None
 
             @staticmethod
@@ -1228,7 +1228,7 @@ class NestedForwardTests(unittest.TestCase):
                 return int(self.values.get(name, default))
 
             @staticmethod
-            def _log_moderation(*args):
+            def _log_moderation(*args, **_kwargs):
                 return None
 
         harness = EntryHarness()

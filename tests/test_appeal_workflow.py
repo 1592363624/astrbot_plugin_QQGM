@@ -175,7 +175,7 @@ class _Harness(appeal.AppealMixin):
         self.judgements.append((group_id, user_id, statement, dict(appeal_data)))
         return {"appeal_valid": False, "reason": "maintain"}
 
-    def _log_moderation(self, *args):
+    def _log_moderation(self, *args, **_kwargs):
         self.logs.append(args)
 
 

@@ -291,6 +291,31 @@ class ModerationReviewStorageMixin:
             conn.commit()
         return bool(cur.rowcount)
 
+    def add_review_audit(
+        self,
+        action: str,
+        actor: str = "dashboard",
+        detail: str = "",
+        suggestion_id: int = 0,
+    ) -> int:
+        """写入一条与具体候选无关（suggestion_id=0）的复盘审计记录，如撤销处罚。"""
+        now = int(time.time())
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO moderation_review_audit("
+                "suggestion_id, action, actor, detail, created_at"
+                ") VALUES(?, ?, ?, ?, ?)",
+                (
+                    max(0, int(suggestion_id or 0)),
+                    str(action or "")[:100],
+                    str(actor or "")[:100],
+                    str(detail or "")[:2000],
+                    now,
+                ),
+            )
+            conn.commit()
+        return int(cur.lastrowid or 0)
+
     def list_review_audit(self, suggestion_id: int = 0, limit: int = 100) -> List[dict]:
         sql = "SELECT * FROM moderation_review_audit"
         params: List[object] = []

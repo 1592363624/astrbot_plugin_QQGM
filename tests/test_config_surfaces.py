@@ -109,6 +109,7 @@ class ConfigSurfaceTests(unittest.TestCase):
             "moderation_review_enabled": ("bool", False),
             "moderation_review_interval": ("int", 86400),
             "moderation_review_min_samples": ("int", 3),
+            "moderation_review_revoke_penalty": ("bool", True),
             "llm_moderation_review_guidance": ("text", ""),
         }
         categories = self._class_literal("_CONFIG_CATEGORIES")
@@ -123,6 +124,8 @@ class ConfigSurfaceTests(unittest.TestCase):
         self.assertIn("AI 误判复盘", self.dashboard)
         self.assertIn('id="btnRunReview"', self.dashboard)
         self.assertIn('id="btnSaveReviewConfig"', self.dashboard)
+        self.assertIn('id="reviewRevokePenalty"', self.dashboard)
+        self.assertIn("moderation_review_revoke_penalty", self.dashboard)
         for route in (
             "/moderation_review/feedback",
             "/moderation_review/feedback/mark",

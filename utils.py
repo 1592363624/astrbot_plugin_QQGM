@@ -766,8 +766,14 @@ class UtilitiesMixin:
         self._stats_cache["user_stats"] = {}
         self._stats_cache.pop("user_names", None)
 
-    def _log_moderation(self, group_id: str, user_id: str, user_name: str, msg_text: str, action: str, reason: str = "", image_urls: list = None):
+    def _log_moderation(self, group_id: str, user_id: str, user_name: str, msg_text: str, action: str, reason: str = "", image_urls: list = None, mute_seconds: int = 0):
         valid_urls = [u for u in (image_urls or []) if u][:5]
+        try:
+            mute_seconds = int(mute_seconds or 0)
+        except (TypeError, ValueError):
+            mute_seconds = 0
+        # -1 表示永久禁言，0 表示未禁言（或旧调用未提供），正整数为实际禁言秒数
+        mute_seconds = -1 if mute_seconds < 0 else mute_seconds
         log_id = self._next_log_id
         self._next_log_id += 1
         log_entry = {
@@ -782,6 +788,7 @@ class UtilitiesMixin:
             "action": action,
             "reason": reason,
             "image_urls": valid_urls,
+            "mute_seconds": mute_seconds,
         }
         self._moderation_logs.append(log_entry)
         try:
